@@ -50,16 +50,29 @@ qt_add_executable(ZenFlip
 )
 
 if(ANDROID)
+    set_target_properties(ZenFlip PROPERTIES
+        QT_ANDROID_PACKAGE_NAME "io.zenflip.app"
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_TARGET_SDK_VERSION 34
+        QT_ANDROID_COMPILE_SDK_VERSION 34
+        QT_ANDROID_VERSION_CODE 1
+        QT_ANDROID_VERSION_NAME "1.0.0"
+        QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+    )
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/android")
         set_target_properties(ZenFlip PROPERTIES
             QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         )
     endif()
+    if(DEFINED ZENFLIP_ANDROID_OPENSSL_DIR AND EXISTS "${ZENFLIP_ANDROID_OPENSSL_DIR}/android_openssl.cmake")
+        include("${ZENFLIP_ANDROID_OPENSSL_DIR}/android_openssl.cmake")
+        add_android_openssl_libraries(ZenFlip)
+    endif()
 elseif(APPLE)
     set_target_properties(ZenFlip PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_BUNDLE_NAME "ZenFlip"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "org.zenflip.app"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "io.zenflip.app"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     )

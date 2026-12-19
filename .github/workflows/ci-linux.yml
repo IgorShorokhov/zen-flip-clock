@@ -15,8 +15,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build libgl1-mesa-dev libxkbcommon-dev \
-            libdbus-1-dev libfontconfig1-dev xvfb
+            ninja-build libgl1-mesa-dev libegl1 libxkbcommon-dev \
+            libxkbcommon-x11-0 libdbus-1-dev libfontconfig1-dev \
+            libpulse-dev libcups2t64 xvfb
 
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
@@ -40,5 +41,5 @@ jobs:
       - name: Server security tests
         run: |
           python3 -m venv .server-venv
-          .server-venv/bin/pip install -q -r server/requirements.txt pytest httpx
+          .server-venv/bin/pip install -q -r server/requirements.txt
           .server-venv/bin/pytest -q server/tests

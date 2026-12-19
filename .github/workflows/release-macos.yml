@@ -16,12 +16,15 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
+          target: desktop
+          arch: 'clang_64'
           modules: 'qtmultimedia'
           cache: true
 
       - name: Configure and build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          command -v ninja >/dev/null || brew install ninja
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DBUILD_TESTING=OFF
           cmake --build build --parallel
 
       - name: Bundle frameworks and create DMG
@@ -29,8 +32,9 @@ jobs:
           APP_PATH="build/app/ZenFlip.app"
           if [ ! -d "$APP_PATH" ]; then APP_PATH="build/app/zenflip.app"; fi
           cp installer/macos/Info.plist "$APP_PATH/Contents/Info.plist"
-          macdeployqt "$APP_PATH" -qmldir=app/qml -dmg
-          mv "${APP_PATH%.app}.dmg" ZenFlip-macos-arm64.dmg
+          macdeployqt "$APP_PATH" -qmldir=app/qml
+          codesign --force --deep --sign - "$APP_PATH"
+          hdiutil create -volname ZenFlip -srcfolder "$APP_PATH" -ov -format UDZO ZenFlip-macos-arm64.dmg
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4

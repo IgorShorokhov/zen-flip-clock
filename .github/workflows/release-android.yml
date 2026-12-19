@@ -12,6 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -33,37 +38,66 @@ jobs:
           target: desktop
           arch: linux_gcc_64
           cache: true
+          cache-key-prefix: 'qt-host'
+
+      - name: Save Host Qt path
+        run: echo "HOST_QT=$QT_ROOT_DIR" >> "$GITHUB_ENV"
 
       - name: Install Qt 6 (Android arm64-v8a)
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
+          host: all_os
           target: android
           arch: android_arm64_v8a
           modules: 'qtmultimedia'
           setup-python: false
           cache: true
+          cache-key-prefix: 'qt-android'
+
+      - name: Fetch OpenSSL for Android
+        run: git clone --depth=1 https://github.com/KDAB/android_openssl.git "$GITHUB_WORKSPACE/android_openssl"
 
       - name: Configure and build APK
-        env:
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/26.1.10909125
         run: |
-          HOST_QT=$(dirname $(dirname $(which qmake6 || which qmake)))
-          qt-cmake -S . -B build-android -G Ninja \
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          NDK_ROOT="${SDK_ROOT}/ndk/26.1.10909125"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+          export ANDROID_NDK_ROOT="$NDK_ROOT"
+          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DQT_HOST_PATH="$HOST_QT" \
-            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DANDROID_SDK_ROOT="$SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$NDK_ROOT" \
             -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_PLATFORM=android-28 \
+            -DZENFLIP_ANDROID_OPENSSL_DIR="$GITHUB_WORKSPACE/android_openssl" \
             -DBUILD_TESTING=OFF
           cmake --build build-android --target apk --parallel
 
-      - name: Collect APK
+      - name: Collect and sign APK
         run: |
           mkdir -p apk-out
-          find build-android -name "*.apk" -exec cp {} apk-out/ \;
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="${SDK_ROOT}/build-tools/34.0.0/apksigner"
+          ZIPALIGN="${SDK_ROOT}/build-tools/34.0.0/zipalign"
+          SRC_APK=$(find build-android -name "*.apk" | head -n 1)
+          test -n "$SRC_APK"
+          if echo "$SRC_APK" | grep -q "unsigned"; then
+            keytool -genkeypair -v -keystore /tmp/zenflip-debug.jks \
+              -storepass android -keypass android -alias zenflip \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ZenFlip,O=ZenFlip,C=US"
+            "$ZIPALIGN" -f -p 4 "$SRC_APK" /tmp/zenflip-aligned.apk
+            "$APKSIGNER" sign --ks /tmp/zenflip-debug.jks \
+              --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias zenflip \
+              --out apk-out/ZenFlip-arm64-v8a.apk /tmp/zenflip-aligned.apk
+          else
+            cp "$SRC_APK" apk-out/ZenFlip-arm64-v8a.apk
+          fi
           ls -lh apk-out/
+          test -n "$(ls -A apk-out)"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
