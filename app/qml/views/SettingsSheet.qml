@@ -271,9 +271,9 @@ Item {
                                     Text {
                                         anchors.centerIn: parent
                                         text: "9"
-                                        color: modelData.text || "#F2F2F0"
-                                        font.family: root.theme.fontFamily
-                                        font.pixelSize: 19
+                                        color: modelData.text || "#EAEAE8"
+                                        font.family: root.theme.digitFontFamily
+                                        font.pixelSize: 25
                                         font.weight: Font.DemiBold
                                     }
 

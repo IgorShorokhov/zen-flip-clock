@@ -4,23 +4,25 @@ Item {
     id: root
 
     property string text: "00"
-    property color cardTop: "#141418"
-    property color cardBottom: "#0B0B0E"
-    property color cardBorder: "#23232A"
-    property color textColor: "#F2F2F0"
+    property color cardTop: "#171717"
+    property color cardBottom: "#131313"
+    property color cardBorder: "transparent"
+    property color textColor: "#EAEAE8"
     property color seamColor: "#000000"
     property bool isDark: true
-    property real cornerRadius: Math.max(12, Math.round(height * 0.11))
-    property real seamHeight: Math.max(2, Math.round(height * 0.011))
-    property string fontFamily: ""
+    property real cornerRadius: Math.max(10, Math.round(height * 0.085))
+    property real seamHeight: Math.max(2, Math.round(height * 0.015))
+    property string fontFamily: "Barlow Condensed"
     property int fontWeight: Font.DemiBold
-    property real fontPixelSize: Math.max(18, Math.round(height * 0.62))
-    property real letterSpacing: -fontPixelSize * 0.035
+    property real fontPixelSize: Math.max(18, Math.round(height * 0.78))
+    property real letterSpacing: fontPixelSize * 0.015
+    property real digitYOffset: -Math.round(height * 0.042)
     property string badgeText: ""
-    property bool badgeTop: false
-    property real badgeOpacity: 0.56
-    property int flipDuration: 520
+    property bool badgeTop: true
+    property real badgeOpacity: 0.72
+    property int flipDuration: 560
     property bool animateOnChange: true
+    property bool showBorder: !isDark
 
     property string _oldText: text
     property string _newText: text
@@ -29,11 +31,11 @@ Item {
     property bool _initialized: false
 
     readonly property real _halfH: Math.floor(height / 2)
-    readonly property real _topSplit: 0.48
+    readonly property real _topSplit: 0.49
     readonly property real _topT: Math.min(1.0, Math.max(0.0, _progress / _topSplit))
     readonly property real _botT: Math.min(1.0, Math.max(0.0, (_progress - _topSplit) / (1.0 - _topSplit)))
-    readonly property real _topAngle: -90.0 * Math.pow(_topT, 2.2)
-    readonly property real _botEase: 1.0 - Math.pow(1.0 - _botT, 3)
+    readonly property real _topAngle: -90.0 * Math.pow(_topT, 2.0)
+    readonly property real _botEase: 1.0 - Math.pow(1.0 - _botT, 3.0)
     readonly property real _botAngle: 90.0 * (1.0 - _botEase)
 
     onTextChanged: {
@@ -94,7 +96,7 @@ Item {
         radius: root.cornerRadius
         color: root.cardBottom
         border.color: root.cardBorder
-        border.width: 1
+        border.width: root.showBorder ? 1 : 0
     }
 
     Item {
@@ -110,28 +112,18 @@ Item {
             height: root.height
             radius: root.cornerRadius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: root.isDark ? Qt.lighter(root.cardTop, 1.08) : root.cardTop }
+                GradientStop { position: 0.0; color: root.cardTop }
                 GradientStop { position: 0.5; color: root.cardTop }
                 GradientStop { position: 1.0; color: root.cardBottom }
             }
             border.color: root.cardBorder
-            border.width: 1
-        }
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: root.cornerRadius * 0.6
-            anchors.rightMargin: root.cornerRadius * 0.6
-            anchors.topMargin: 1
-            height: 1
-            color: root.isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.65)
+            border.width: root.showBorder ? 1 : 0
         }
 
         Text {
             width: root.width
             height: root.height
+            y: root.digitYOffset
             text: root._newText
             color: root.textColor
             font.family: root.fontFamily
@@ -150,13 +142,13 @@ Item {
             color: root.textColor
             opacity: root.badgeOpacity
             font.family: root.fontFamily
-            font.weight: Font.Medium
-            font.pixelSize: Math.max(9, Math.round(root.height * 0.085))
-            font.letterSpacing: 1.2
+            font.weight: Font.Bold
+            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
+            font.letterSpacing: 1.0
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.leftMargin: Math.round(root.width * 0.08)
-            anchors.topMargin: Math.round(root.height * 0.075)
+            anchors.leftMargin: Math.round(root.width * 0.075)
+            anchors.topMargin: Math.round(root.height * 0.06)
         }
     }
 
@@ -176,14 +168,14 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0.0; color: root.cardTop }
                 GradientStop { position: 0.5; color: root.cardBottom }
-                GradientStop { position: 1.0; color: root.isDark ? Qt.darker(root.cardBottom, 1.15) : root.cardBottom }
+                GradientStop { position: 1.0; color: root.cardBottom }
             }
             border.color: root.cardBorder
-            border.width: 1
+            border.width: root.showBorder ? 1 : 0
         }
 
         Text {
-            y: -root._halfH
+            y: -root._halfH + root.digitYOffset
             width: root.width
             height: root.height
             text: root._flipping ? root._oldText : root._newText
@@ -204,25 +196,25 @@ Item {
             color: root.textColor
             opacity: root.badgeOpacity
             font.family: root.fontFamily
-            font.weight: Font.Medium
-            font.pixelSize: Math.max(9, Math.round(root.height * 0.085))
-            font.letterSpacing: 1.2
+            font.weight: Font.Bold
+            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
+            font.letterSpacing: 1.0
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            anchors.leftMargin: Math.round(root.width * 0.08)
-            anchors.bottomMargin: Math.round(root.height * 0.075)
+            anchors.leftMargin: Math.round(root.width * 0.075)
+            anchors.bottomMargin: Math.round(root.height * 0.06)
         }
 
         Rectangle {
             anchors.fill: parent
             visible: root._flipping
             opacity: root._progress < root._topSplit
-                ? (0.52 * root._topT)
-                : (0.52 * (1.0 - root._botT * 0.7))
+                ? (0.42 * root._topT)
+                : (0.42 * (1.0 - root._botT * 0.8))
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.92) }
-                GradientStop { position: 0.6; color: Qt.rgba(0, 0, 0, 0.42) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.10) }
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
+                GradientStop { position: 0.65; color: Qt.rgba(0, 0, 0, 0.35) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.05) }
             }
         }
     }
@@ -247,17 +239,18 @@ Item {
             height: root.height
             radius: root.cornerRadius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: root.isDark ? Qt.lighter(root.cardTop, 1.08) : root.cardTop }
+                GradientStop { position: 0.0; color: root.cardTop }
                 GradientStop { position: 0.5; color: root.cardTop }
                 GradientStop { position: 1.0; color: root.cardBottom }
             }
             border.color: root.cardBorder
-            border.width: 1
+            border.width: root.showBorder ? 1 : 0
         }
 
         Text {
             width: root.width
             height: root.height
+            y: root.digitYOffset
             text: root._oldText
             color: root.textColor
             font.family: root.fontFamily
@@ -276,21 +269,21 @@ Item {
             color: root.textColor
             opacity: root.badgeOpacity
             font.family: root.fontFamily
-            font.weight: Font.Medium
-            font.pixelSize: Math.max(9, Math.round(root.height * 0.085))
-            font.letterSpacing: 1.2
+            font.weight: Font.Bold
+            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
+            font.letterSpacing: 1.0
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.leftMargin: Math.round(root.width * 0.08)
-            anchors.topMargin: Math.round(root.height * 0.075)
+            anchors.leftMargin: Math.round(root.width * 0.075)
+            anchors.topMargin: Math.round(root.height * 0.06)
         }
 
         Rectangle {
             anchors.fill: parent
-            opacity: 0.62 * root._topT
+            opacity: 0.50 * root._topT
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.72) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.25) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.22) }
             }
         }
     }
@@ -318,14 +311,14 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0.0; color: root.cardTop }
                 GradientStop { position: 0.5; color: root.cardBottom }
-                GradientStop { position: 1.0; color: root.isDark ? Qt.darker(root.cardBottom, 1.15) : root.cardBottom }
+                GradientStop { position: 1.0; color: root.cardBottom }
             }
             border.color: root.cardBorder
-            border.width: 1
+            border.width: root.showBorder ? 1 : 0
         }
 
         Text {
-            y: -root._halfH
+            y: -root._halfH + root.digitYOffset
             width: root.width
             height: root.height
             text: root._newText
@@ -346,21 +339,21 @@ Item {
             color: root.textColor
             opacity: root.badgeOpacity
             font.family: root.fontFamily
-            font.weight: Font.Medium
-            font.pixelSize: Math.max(9, Math.round(root.height * 0.085))
-            font.letterSpacing: 1.2
+            font.weight: Font.Bold
+            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
+            font.letterSpacing: 1.0
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            anchors.leftMargin: Math.round(root.width * 0.08)
-            anchors.bottomMargin: Math.round(root.height * 0.075)
+            anchors.leftMargin: Math.round(root.width * 0.075)
+            anchors.bottomMargin: Math.round(root.height * 0.06)
         }
 
         Rectangle {
             anchors.fill: parent
-            opacity: 0.42 * (1.0 - root._botEase)
+            opacity: 0.36 * (1.0 - root._botEase)
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
-                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.16) }
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.80) }
+                GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0.12) }
                 GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.0) }
             }
         }
@@ -374,25 +367,5 @@ Item {
         height: root.seamHeight
         color: root.seamColor
         z: 10
-    }
-
-    Rectangle {
-        anchors.left: parent.left
-        y: root._halfH - 5
-        width: 3
-        height: 10
-        radius: 1
-        color: root.seamColor
-        z: 11
-    }
-
-    Rectangle {
-        anchors.right: parent.right
-        y: root._halfH - 5
-        width: 3
-        height: 10
-        radius: 1
-        color: root.seamColor
-        z: 11
     }
 }

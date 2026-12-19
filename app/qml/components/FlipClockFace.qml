@@ -10,38 +10,34 @@ Item {
     property bool showSeconds: false
     property real offsetX: 0
     property real offsetY: 0
-    property color cardTop: "#141418"
-    property color cardBottom: "#0B0B0E"
-    property color cardBorder: "#23232A"
-    property color textColor: "#F2F2F0"
+    property color cardTop: "#171717"
+    property color cardBottom: "#131313"
+    property color cardBorder: "transparent"
+    property color textColor: "#EAEAE8"
     property color seamColor: "#000000"
     property bool isDark: true
-    property string fontFamily: ""
+    property string fontFamily: "Barlow Condensed"
     property real cardSpacing: 16
     property bool forceHorizontal: false
     property bool showSecondsCard: false
     property bool showAmPmOnTopCard: true
 
     readonly property bool isPortrait: !forceHorizontal && (height > width * 1.06)
+    readonly property int cardCount: (showSeconds && showSecondsCard) ? 3 : 2
 
     readonly property real _portraitGap: Math.max(12, Math.round(Math.min(width, height) * 0.042))
     readonly property real _landscapeGap: Math.max(14, Math.round(Math.min(width, height) * 0.048))
 
-    readonly property real _pMainH: showSeconds
-        ? Math.min((height - _portraitGap * 2) * 0.40, width * 0.90)
-        : Math.min((height - _portraitGap) * 0.48, width * 0.92)
-    readonly property real _pCardW: Math.min(width, _pMainH * 1.06)
-    readonly property real _pSecH: Math.max(54, Math.round(_pMainH * 0.34))
+    readonly property real _pAvailH: height - _portraitGap * (cardCount - 1)
+    readonly property real _pCardH: Math.min(_pAvailH / cardCount, width * 0.96)
+    readonly property real _pCardW: Math.min(width * 0.94, _pCardH * 0.98)
 
-    readonly property real _lCardsCount: showSeconds && showSecondsCard ? 2.65 : 2.0
-    readonly property real _lAvailW: width - _landscapeGap * (showSeconds ? 2 : 1)
-    readonly property real _lCardW: Math.min(_lAvailW / _lCardsCount, height * 0.96)
-    readonly property real _lCardH: Math.min(height, _lCardW * 1.04)
-    readonly property real _lSecW: _lCardW * 0.56
-    readonly property real _lSecH: _lCardH * 0.56
+    readonly property real _lAvailW: width - _landscapeGap * (cardCount - 1)
+    readonly property real _lCardW: Math.min(_lAvailW / cardCount, height * 0.98)
+    readonly property real _lCardH: Math.min(height, _lCardW * 0.98)
 
     readonly property real activeCardW: isPortrait ? _pCardW : _lCardW
-    readonly property real activeCardH: isPortrait ? _pMainH : _lCardH
+    readonly property real activeCardH: isPortrait ? _pCardH : _lCardH
     readonly property real activeGap: isPortrait ? _portraitGap : _landscapeGap
 
     function _prevTwoDigit(val, modulus) {
@@ -65,9 +61,9 @@ Item {
         anchors.verticalCenterOffset: root.offsetY
         width: root.isPortrait
             ? root.activeCardW
-            : (root.activeCardW * 2 + root.activeGap + (root.showSeconds ? (root.showSecondsCard ? (root._lSecW + root.activeGap) : 0) : 0))
+            : (root.activeCardW * root.cardCount + root.activeGap * (root.cardCount - 1))
         height: root.isPortrait
-            ? (root.activeCardH * 2 + root.activeGap + (root.showSeconds ? (root._pSecH + root.activeGap) : 0))
+            ? (root.activeCardH * root.cardCount + root.activeGap * (root.cardCount - 1))
             : root.activeCardH
 
         Behavior on anchors.horizontalCenterOffset {
@@ -113,15 +109,11 @@ Item {
 
         FlipCard {
             id: secCard
-            visible: root.showSeconds && (root.isPortrait || root.showSecondsCard)
-            x: root.isPortrait
-                ? (deck.width - width) / 2
-                : (root.activeCardW * 2 + root.activeGap * 2)
-            y: root.isPortrait
-                ? (root.activeCardH * 2 + root.activeGap * 2)
-                : (deck.height - height)
-            width: root.isPortrait ? Math.max(88, root._pSecH * 1.65) : root._lSecW
-            height: root.isPortrait ? root._pSecH : root._lSecH
+            visible: root.cardCount === 3
+            x: root.isPortrait ? 0 : (root.activeCardW * 2 + root.activeGap * 2)
+            y: root.isPortrait ? (root.activeCardH * 2 + root.activeGap * 2) : 0
+            width: root.activeCardW
+            height: root.activeCardH
             text: root.secondText
             cardTop: root.cardTop
             cardBottom: root.cardBottom
@@ -130,10 +122,7 @@ Item {
             seamColor: root.seamColor
             isDark: root.isDark
             fontFamily: root.fontFamily
-            fontPixelSize: Math.max(16, Math.round(height * 0.56))
-            cornerRadius: Math.max(10, Math.round(height * 0.16))
-            seamHeight: Math.max(1, Math.round(height * 0.02))
-            flipDuration: 260
+            flipDuration: 280
             animateOnChange: visible
         }
     }

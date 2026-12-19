@@ -86,44 +86,44 @@ Item {
         opacity: (app.showDate || (app.showBattery && app.batteryPercent >= 0)) ? 0.78 : 0.0
 
         Row {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            visible: app.showDate && app.dateText !== ""
+            anchors.centerIn: parent
+            spacing: 10
+            visible: (app.showDate && app.dateText !== "") || (app.showBattery && app.batteryPercent >= 0)
 
             Text {
+                visible: app.showDate && app.dateText !== ""
+                anchors.verticalCenter: parent.verticalCenter
                 text: app.dateText
                 color: root.theme.muted
                 font.family: root.theme.fontFamily
-                font.pixelSize: Math.max(12, Math.min(16, Math.round(Math.min(root.width, root.height) * 0.034)))
+                font.pixelSize: Math.max(12, Math.min(14, Math.round(Math.min(root.width, root.height) * 0.032)))
                 font.weight: Font.Medium
-                font.letterSpacing: 0.6
-            }
-        }
-
-        Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
-            visible: app.showBattery && app.batteryPercent >= 0
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: app.batteryPercent + "%"
-                color: app.batteryPercent <= 15 && !app.batteryCharging ? root.theme.danger : root.theme.muted
-                font.family: root.theme.fontFamily
-                font.pixelSize: Math.max(11, Math.min(14, Math.round(Math.min(root.width, root.height) * 0.03)))
-                font.weight: Font.Medium
-                font.features: ({ "tnum": 1 })
+                font.letterSpacing: 0.8
             }
 
-            AmbientIcon {
+            Row {
+                visible: app.showBattery && app.batteryPercent >= 0
                 anchors.verticalCenter: parent.verticalCenter
-                name: app.batteryCharging ? "battery_charging" : "battery"
-                size: 18
-                color: app.batteryCharging
-                    ? root.theme.success
-                    : (app.batteryPercent <= 15 ? root.theme.danger : root.theme.muted)
+                spacing: 4
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: app.batteryPercent + "%"
+                    color: app.batteryPercent <= 15 && !app.batteryCharging ? root.theme.danger : root.theme.muted
+                    font.family: root.theme.fontFamily
+                    font.pixelSize: Math.max(11, Math.min(13, Math.round(Math.min(root.width, root.height) * 0.029)))
+                    font.weight: Font.Medium
+                    font.features: ({ "tnum": 1 })
+                }
+
+                AmbientIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: app.batteryCharging ? "battery_charging" : "battery"
+                    size: 16
+                    color: app.batteryCharging
+                        ? root.theme.success
+                        : (app.batteryPercent <= 15 ? root.theme.danger : root.theme.muted)
+                }
             }
         }
     }
@@ -153,7 +153,7 @@ Item {
         textColor: root.theme.text
         seamColor: root.theme.seam
         isDark: root.theme.isDark
-        fontFamily: root.theme.fontFamily
+        fontFamily: root.theme.digitFontFamily
     }
 
     Rectangle {

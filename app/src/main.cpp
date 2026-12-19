@@ -3,6 +3,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlApplicationEngine>
@@ -25,6 +26,7 @@ struct ShotStep {
     int viewIndex;
     bool settingsOpen;
     bool triggerFlip;
+    bool showSeconds;
     int width;
     int height;
     int delayMs;
@@ -35,14 +37,16 @@ void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controlle
     controller->populateDemoDataIfEmpty();
 
     const QList<ShotStep> steps = {
-        {QStringLiteral("stopwatch.png"), 0, false, false, 390, 844, 320},
-        {QStringLiteral("clock.png"), 1, false, false, 390, 844, 320},
-        {QStringLiteral("clock_flip.png"), 1, false, true, 390, 844, 210},
-        {QStringLiteral("pomodoro.png"), 2, false, false, 390, 844, 320},
-        {QStringLiteral("day.png"), 3, false, false, 390, 844, 360},
-        {QStringLiteral("planner.png"), 4, false, false, 390, 844, 360},
-        {QStringLiteral("settings.png"), 1, true, false, 390, 844, 360},
-        {QStringLiteral("clock_landscape.png"), 1, false, false, 844, 390, 360}
+        {QStringLiteral("stopwatch.png"), 0, false, false, false, 390, 844, 320},
+        {QStringLiteral("clock.png"), 1, false, false, false, 390, 844, 320},
+        {QStringLiteral("clock_seconds.png"), 1, false, false, true, 390, 844, 320},
+        {QStringLiteral("clock_flip.png"), 1, false, true, false, 390, 844, 210},
+        {QStringLiteral("pomodoro.png"), 2, false, false, false, 390, 844, 320},
+        {QStringLiteral("day.png"), 3, false, false, false, 390, 844, 360},
+        {QStringLiteral("planner.png"), 4, false, false, false, 390, 844, 360},
+        {QStringLiteral("settings.png"), 1, true, false, false, 390, 844, 360},
+        {QStringLiteral("clock_landscape.png"), 1, false, false, false, 844, 390, 360},
+        {QStringLiteral("clock_landscape_sec.png"), 1, false, false, true, 844, 390, 360}
     };
 
     auto runStep = std::make_shared<std::function<void(int)>>();
@@ -52,6 +56,7 @@ void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controlle
             return;
         }
         const ShotStep& step = steps[index];
+        controller->setShowSeconds(step.showSeconds);
         if (window->width() != step.width || window->height() != step.height) {
             window->resize(step.width, step.height);
         }
@@ -79,6 +84,9 @@ int main(int argc, char* argv[]) {
 #ifdef ZENFLIP_HAS_QUICKCONTROLS2
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 #endif
+
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-Bold.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-SemiBold.ttf"));
 
     QCommandLineParser parser;
     parser.addHelpOption();

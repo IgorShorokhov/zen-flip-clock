@@ -33,6 +33,7 @@ QtObject {
     readonly property color warning: isDark ? "#E5B567" : "#A66E1E"
 
     readonly property string fontFamily: Qt.platform.os === "android" ? "sans-serif" : "Inter"
+    readonly property string digitFontFamily: "Barlow Condensed"
     readonly property string monoFamily: Qt.platform.os === "android" ? "monospace" : "JetBrains Mono"
 
     function _color(key, fallback) {

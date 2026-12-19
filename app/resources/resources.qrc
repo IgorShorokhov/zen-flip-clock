@@ -56,4 +56,8 @@
         <file alias="presets.xml">xml/presets.xml</file>
         <file alias="themes.xml">xml/themes.xml</file>
     </qresource>
+    <qresource prefix="/fonts">
+        <file alias="BarlowCondensed-Bold.ttf">fonts/BarlowCondensed-Bold.ttf</file>
+        <file alias="BarlowCondensed-SemiBold.ttf">fonts/BarlowCondensed-SemiBold.ttf</file>
+    </qresource>
 </RCC>

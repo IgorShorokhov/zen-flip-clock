@@ -121,7 +121,7 @@ Item {
                     textColor: root.theme.text
                     seamColor: root.theme.seam
                     isDark: root.theme.isDark
-                    fontFamily: root.theme.fontFamily
+                    fontFamily: root.theme.digitFontFamily
                 }
 
                 Rectangle {
