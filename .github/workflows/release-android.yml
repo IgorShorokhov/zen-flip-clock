@@ -1,0 +1,72 @@
+name: Release Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and Build-Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+
+      - name: Install Qt 6 (Host)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Install Qt 6 (Android arm64-v8a)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          target: android
+          arch: android_arm64_v8a
+          modules: 'qtmultimedia'
+          setup-python: false
+          cache: true
+
+      - name: Configure and build APK
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/26.1.10909125
+        run: |
+          HOST_QT=$(dirname $(dirname $(which qmake6 || which qmake)))
+          qt-cmake -S . -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$HOST_QT" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DBUILD_TESTING=OFF
+          cmake --build build-android --target apk --parallel
+
+      - name: Collect APK
+        run: |
+          mkdir -p apk-out
+          find build-android -name "*.apk" -exec cp {} apk-out/ \;
+          ls -lh apk-out/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenflip-android-arm64
+          path: apk-out/*.apk

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<presets version="1">
+  <pomodoro>
+    <preset id="classic" name="25/5" work="25" shortBreak="5" longBreak="15" rounds="4" />
+    <preset id="deep" name="50/10" work="50" shortBreak="10" longBreak="20" rounds="2" />
+    <preset id="sprint" name="15/3" work="15" shortBreak="3" longBreak="10" rounds="4" />
+    <preset id="calm" name="30/5" work="30" shortBreak="5" longBreak="15" rounds="3" />
+  </pomodoro>
+  <categories>
+    <category id="deep" name="Deep" color="#8EA4FF" />
+    <category id="study" name="Study" color="#7EC8B5" />
+    <category id="meeting" name="Meet" color="#E5B567" />
+    <category id="health" name="Health" color="#82C28F" />
+    <category id="admin" name="Admin" color="#9E9EA8" />
+    <category id="rest" name="Rest" color="#B392D4" />
+  </categories>
+  <calendarColors>
+    <swatch hex="#8EA4FF" />
+    <swatch hex="#7EC8B5" />
+    <swatch hex="#E5B567" />
+    <swatch hex="#D46A6A" />
+    <swatch hex="#B392D4" />
+    <swatch hex="#82C28F" />
+  </calendarColors>
+</presets>

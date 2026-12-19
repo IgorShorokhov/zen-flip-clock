@@ -1,0 +1,53 @@
+name: Release Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtmultimedia'
+          cache: true
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build --parallel
+
+      - name: Deploy Qt runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/ZenFlip | Out-Null
+          Copy-Item build/app/ZenFlip.exe dist/ZenFlip/
+          windeployqt --qmldir app/qml --release --no-translations dist/ZenFlip/ZenFlip.exe
+
+      - name: Build NSIS installer and ZIP
+        shell: pwsh
+        run: |
+          makensis installer/windows/installer.nsi
+          Compress-Archive -Path dist/ZenFlip/* -DestinationPath ZenFlip-windows-x64.zip -Force
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenflip-windows-x64
+          path: |
+            installer/windows/ZenFlip-Setup.exe
+            ZenFlip-windows-x64.zip

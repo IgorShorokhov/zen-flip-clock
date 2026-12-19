@@ -1,0 +1,31 @@
+api.example.com {
+    request_body {
+        max_size 32KB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Cache-Control "no-store"
+        -Server
+    }
+
+    @allowed {
+        path /v1/health /v1/me /v1/plan
+    }
+
+    handle @allowed {
+        reverse_proxy 127.0.0.1:8094 {
+            header_up X-Real-IP {remote_host}
+            transport http {
+                response_header_timeout 60s
+            }
+        }
+    }
+
+    handle {
+        respond 404
+    }
+}

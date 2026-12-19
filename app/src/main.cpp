@@ -1,0 +1,134 @@
+#include "AppController.h"
+
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QGuiApplication>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QUrl>
+#include <functional>
+#include <memory>
+
+#ifdef ZENFLIP_HAS_QUICKCONTROLS2
+#include <QQuickStyle>
+#endif
+
+namespace {
+
+struct ShotStep {
+    QString filename;
+    int viewIndex;
+    bool settingsOpen;
+    bool triggerFlip;
+    int width;
+    int height;
+    int delayMs;
+};
+
+void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controller, const QString& outDir) {
+    QDir().mkpath(outDir);
+    controller->populateDemoDataIfEmpty();
+
+    const QList<ShotStep> steps = {
+        {QStringLiteral("stopwatch.png"), 0, false, false, 390, 844, 320},
+        {QStringLiteral("clock.png"), 1, false, false, 390, 844, 320},
+        {QStringLiteral("clock_flip.png"), 1, false, true, 390, 844, 210},
+        {QStringLiteral("pomodoro.png"), 2, false, false, 390, 844, 320},
+        {QStringLiteral("day.png"), 3, false, false, 390, 844, 360},
+        {QStringLiteral("planner.png"), 4, false, false, 390, 844, 360},
+        {QStringLiteral("settings.png"), 1, true, false, 390, 844, 360},
+        {QStringLiteral("clock_landscape.png"), 1, false, false, 844, 390, 360}
+    };
+
+    auto runStep = std::make_shared<std::function<void(int)>>();
+    *runStep = [window, controller, outDir, steps, runStep](int index) {
+        if (index >= steps.size()) {
+            QGuiApplication::exit(0);
+            return;
+        }
+        const ShotStep& step = steps[index];
+        if (window->width() != step.width || window->height() != step.height) {
+            window->resize(step.width, step.height);
+        }
+        controller->setScreenshotState(step.viewIndex, step.settingsOpen, step.triggerFlip);
+        QTimer::singleShot(step.delayMs, window, [window, outDir, step, index, runStep]() {
+            const QImage img = window->grabWindow();
+            img.save(QDir(outDir).filePath(step.filename), "PNG");
+            (*runStep)(index + 1);
+        });
+    };
+
+    QTimer::singleShot(450, window, [runStep]() {
+        (*runStep)(0);
+    });
+}
+
+}
+
+int main(int argc, char* argv[]) {
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("ZenFlip"));
+    app.setOrganizationName(QStringLiteral("ZenFlip"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+
+#ifdef ZENFLIP_HAS_QUICKCONTROLS2
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+#endif
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    QCommandLineOption screenshotOption(
+        QStringLiteral("screenshot-dir"),
+        QStringLiteral("Capture verification screenshots to directory and exit."),
+        QStringLiteral("dir"));
+    QCommandLineOption dataDirOption(
+        QStringLiteral("data-dir"),
+        QStringLiteral("Override XML storage directory."),
+        QStringLiteral("dir"));
+    parser.addOption(screenshotOption);
+    parser.addOption(dataDirOption);
+    parser.process(app);
+
+    const QString screenshotDir = parser.value(screenshotOption);
+    QString dataDir = parser.value(dataDirOption);
+    QTemporaryDir isolatedTemp;
+    if (!screenshotDir.isEmpty() && dataDir.isEmpty() && isolatedTemp.isValid()) {
+        dataDir = isolatedTemp.path();
+    }
+
+    zenflip::AppController controller(dataDir);
+
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+
+    const QUrl mainUrl(QStringLiteral("qrc:/qml/Main.qml"));
+    QObject::connect(
+        &engine,
+        &QQmlApplicationEngine::objectCreationFailed,
+        &app,
+        []() { QGuiApplication::exit(-1); },
+        Qt::QueuedConnection);
+
+    engine.load(mainUrl);
+    if (engine.rootObjects().isEmpty()) {
+        return -1;
+    }
+
+    if (!screenshotDir.isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if (!window) {
+            return -1;
+        }
+        window->resize(390, 844);
+        window->show();
+        scheduleScreenshots(window, &controller, screenshotDir);
+    }
+
+    return app.exec();
+}

@@ -1,0 +1,39 @@
+name: Release macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          modules: 'qtmultimedia'
+          cache: true
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build --parallel
+
+      - name: Bundle frameworks and create DMG
+        run: |
+          APP_PATH="build/app/ZenFlip.app"
+          if [ ! -d "$APP_PATH" ]; then APP_PATH="build/app/zenflip.app"; fi
+          cp installer/macos/Info.plist "$APP_PATH/Contents/Info.plist"
+          macdeployqt "$APP_PATH" -qmldir=app/qml -dmg
+          mv "${APP_PATH%.app}.dmg" ZenFlip-macos-arm64.dmg
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenflip-macos-arm64
+          path: ZenFlip-macos-arm64.dmg
