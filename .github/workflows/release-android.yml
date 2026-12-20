@@ -85,9 +85,15 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="${SDK_ROOT}/build-tools/34.0.0/apksigner"
           ZIPALIGN="${SDK_ROOT}/build-tools/34.0.0/zipalign"
-          SRC_APK=$(find build-android -name "*.apk" | head -n 1)
+          SRC_APK=$(find build-android -path "*/outputs/apk/*" -name "*.apk" | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            SRC_APK=$(find build-android -name "*.apk" | head -n 1)
+          fi
+          echo "Selected SRC_APK=$SRC_APK"
           test -n "$SRC_APK"
-          if echo "$SRC_APK" | grep -q "unsigned"; then
+          if "$APKSIGNER" verify "$SRC_APK" > /dev/null 2>&1; then
+            cp "$SRC_APK" apk-out/ZenFlip-arm64-v8a.apk
+          else
             keytool -genkeypair -v -keystore /tmp/zenflip-debug.jks \
               -storepass android -keypass android -alias zenflip \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -97,9 +103,8 @@ jobs:
               --ks-pass pass:android --key-pass pass:android \
               --ks-key-alias zenflip \
               --out apk-out/ZenFlip-arm64-v8a.apk /tmp/zenflip-aligned.apk
-          else
-            cp "$SRC_APK" apk-out/ZenFlip-arm64-v8a.apk
           fi
+          "$APKSIGNER" verify --verbose apk-out/ZenFlip-arm64-v8a.apk
           ls -lh apk-out/
           test -n "$(ls -A apk-out)"
 
