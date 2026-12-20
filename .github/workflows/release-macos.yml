@@ -8,9 +8,16 @@ on:
 
 jobs:
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          xcodebuild -version
 
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
@@ -29,8 +36,8 @@ jobs:
 
       - name: Bundle frameworks and create DMG
         run: |
-          APP_PATH="build/app/ZenFlip.app"
-          if [ ! -d "$APP_PATH" ]; then APP_PATH="build/app/zenflip.app"; fi
+          APP_PATH=$(find build -maxdepth 4 -type d -name "ZenFlip.app" | head -n 1)
+          test -n "$APP_PATH"
           cp installer/macos/Info.plist "$APP_PATH/Contents/Info.plist"
           macdeployqt "$APP_PATH" -qmldir=app/qml
           codesign --force --deep --sign - "$APP_PATH"

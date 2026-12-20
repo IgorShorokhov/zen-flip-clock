@@ -40,7 +40,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/ZenFlip | Out-Null
-          Copy-Item build/app/ZenFlip.exe dist/ZenFlip/
+          $exe = Get-ChildItem -Path build -Recurse -Filter "ZenFlip.exe" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw "ZenFlip.exe not found under build/" }
+          Write-Host "Found executable: $exe"
+          Copy-Item $exe dist/ZenFlip/ZenFlip.exe
           windeployqt --qmldir app/qml --release --no-translations dist/ZenFlip/ZenFlip.exe
 
       - name: Build NSIS installer and ZIP
