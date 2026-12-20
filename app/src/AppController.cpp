@@ -1,7 +1,11 @@
 #include "AppController.h"
 
+#include "Platform.h"
+
+#include <QClipboard>
 #include <QDate>
 #include <QFile>
+#include <QGuiApplication>
 #include <QSaveFile>
 #include <QTimeZone>
 #include <QXmlStreamReader>
@@ -12,7 +16,8 @@ namespace zenflip {
 AppController::AppController(const QString& dataDir, QObject* parent)
     : QObject(parent)
     , m_config(dataDir)
-    , m_planner(m_config.storageDir()) {
+    , m_planner(m_config.storageDir())
+    , m_sync(&m_planner) {
     m_config.load();
     m_planner.load();
 
@@ -51,7 +56,21 @@ AppController::AppController(const QString& dataDir, QObject* parent)
         emit chatChanged();
     });
 
+    connect(&m_sync, &PlanSync::stateChanged, this, &AppController::linkChanged);
+    connect(&m_sync, &PlanSync::remoteEdited, this, [this](const QString& summary) {
+        emit toastRequested(QStringLiteral("Claude: %1").arg(summary), QStringLiteral("info"));
+    });
+    if (auto* gui = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        connect(gui, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            m_sync.setActive(state == Qt::ApplicationActive || state == Qt::ApplicationInactive);
+        });
+    }
+
     m_clock.start();
+    platform::keepScreenOn(s.keepScreenOn);
+    if (paired()) {
+        connectPlan();
+    }
 }
 
 QString AppController::hourText() const { return m_clock.hourText(); }
@@ -76,9 +95,6 @@ qreal AppController::ambientDim() const { return m_config.settings().ambientDim;
 QString AppController::themeId() const { return m_themes.themeId(); }
 QVariantList AppController::availableThemes() const { return m_themes.availableThemes(); }
 QVariantMap AppController::theme() const { return m_themes.currentTheme(); }
-QString AppController::apiBaseUrl() const { return m_config.settings().apiBaseUrl; }
-bool AppController::hasApiKey() const { return m_config.hasApiKey(); }
-QString AppController::apiKeyMasked() const { return m_config.apiKeyMasked(); }
 int AppController::pomodoroWorkMin() const { return m_config.settings().pomodoroWorkMin; }
 int AppController::pomodoroShortBreakMin() const { return m_config.settings().pomodoroShortBreakMin; }
 int AppController::pomodoroLongBreakMin() const { return m_config.settings().pomodoroLongBreakMin; }
@@ -131,6 +147,7 @@ void AppController::setOledShiftEnabled(bool value) {
 void AppController::setKeepScreenOn(bool value) {
     if (m_config.settings().keepScreenOn == value) return;
     m_config.mutableSettings().keepScreenOn = value;
+    platform::keepScreenOn(value);
     saveSettingsAndNotify();
 }
 
@@ -270,8 +287,17 @@ QString AppController::chatError() const { return m_chatError; }
 int AppController::quotaRemaining() const { return m_quotaRemaining; }
 int AppController::quotaLimit() const { return m_quotaLimit; }
 QString AppController::lastModelUsed() const { return m_lastModelUsed; }
-QString AppController::connectionStatus() const { return m_connectionStatus; }
-QString AppController::connectionMessage() const { return m_connectionMessage; }
+
+bool AppController::paired() const {
+    return m_demo || (m_config.hasApiKey() && !m_config.settings().apiBaseUrl.isEmpty() && !m_planner.personId().isEmpty());
+}
+bool AppController::pairing() const { return m_pairing; }
+QString AppController::pairError() const { return m_pairError; }
+QString AppController::pendingLinkHost() const { return QUrl(m_pendingLink.baseUrl).host(); }
+QString AppController::accountName() const { return m_config.settings().accountName; }
+QString AppController::serverHost() const { return QUrl(m_config.settings().apiBaseUrl).host(); }
+QString AppController::syncState() const { return m_demo ? QStringLiteral("ok") : m_sync.state(); }
+QString AppController::syncMessage() const { return m_sync.message(); }
 
 void AppController::sendChatMessage(const QString& text) {
     const QString cleaned = text.trimmed();
@@ -279,15 +305,15 @@ void AppController::sendChatMessage(const QString& text) {
         return;
     }
     m_chatError.clear();
-    m_planner.appendChatMessage(QStringLiteral("user"), cleaned);
-
-    if (m_config.settings().apiBaseUrl.isEmpty() || !m_config.hasApiKey()) {
-        m_chatError = QStringLiteral("Настройте адрес сервера и API-ключ в настройках");
+    if (!paired()) {
+        m_chatError = QStringLiteral("Сначала привяжите телефон по ссылке в настройках");
         emit chatChanged();
         emit toastRequested(m_chatError, QStringLiteral("error"));
         return;
     }
 
+    const QVariantList history = m_planner.recentHistoryForApi(12);
+    m_planner.appendChatMessage(QStringLiteral("user"), cleaned);
     m_chatBusy = true;
     emit chatChanged();
 
@@ -300,7 +326,7 @@ void AppController::sendChatMessage(const QString& text) {
         m_planner.dayBlocksForSelected(),
         m_planner.calendarEventsForSelected(currentTimeZoneId()),
         m_planner.tasksList(),
-        m_planner.recentHistoryForApi(12),
+        history,
         [this](const ApiPlanResult& res) {
             m_chatBusy = false;
             if (!res.ok) {
@@ -342,67 +368,117 @@ void AppController::clearChatHistory() {
     emit chatChanged();
 }
 
-void AppController::setApiConfig(const QString& baseUrl, const QString& apiKey) {
-    const QString trimmedUrl = baseUrl.trimmed();
-    if (!trimmedUrl.isEmpty()) {
-        QString normalized;
-        QString err;
-        if (!PlannerApiClient::validateApiBaseUrl(trimmedUrl, &normalized, &err)) {
-            m_connectionStatus = QStringLiteral("error");
-            m_connectionMessage = err;
-            emit connectionChanged();
-            emit toastRequested(err, QStringLiteral("error"));
-            return;
-        }
-        m_config.mutableSettings().apiBaseUrl = normalized;
-    } else {
-        m_config.mutableSettings().apiBaseUrl.clear();
-    }
-
-    const QString trimmedKey = apiKey.trimmed();
-    if (!trimmedKey.isEmpty()) {
-        if (!m_config.setApiKey(trimmedKey)) {
-            emit toastRequested(QStringLiteral("Не удалось сохранить API-ключ"), QStringLiteral("error"));
-            return;
-        }
-    }
-    m_config.save();
-    emit settingsChanged();
-    emit toastRequested(QStringLiteral("Настройки API сохранены"), QStringLiteral("ok"));
+void AppController::undoEdit(const QString& editId) {
+    m_sync.undoEdit(editId, [this](bool ok, const QString& error) {
+        emit toastRequested(ok ? QStringLiteral("Правка отменена") : error, ok ? QStringLiteral("ok") : QStringLiteral("error"));
+    });
 }
 
-void AppController::clearApiKey() {
+void AppController::pairWithLink(const QString& text) {
+    PairLink link;
+    QString error;
+    if (!PlanSync::parseLink(text, &link, &error)) {
+        setPairError(error);
+        return;
+    }
+    pair(link);
+}
+
+void AppController::pasteLink() {
+    const QString text = QGuiApplication::clipboard()->text();
+    if (text.trimmed().isEmpty()) {
+        setPairError(QStringLiteral("Буфер обмена пуст. Сначала скопируйте ссылку"));
+        return;
+    }
+    pairWithLink(text);
+}
+
+void AppController::openLink(const QUrl& url) {
+    PairLink link;
+    QString error;
+    if (!PlanSync::parseLink(QString::fromUtf8(url.toEncoded()), &link, &error)) {
+        emit toastRequested(error, QStringLiteral("error"));
+        return;
+    }
+    m_pendingLink = link;
+    emit linkChanged();
+}
+
+void AppController::confirmPendingLink() {
+    const PairLink link = m_pendingLink;
+    m_pendingLink = {};
+    if (link.token.isEmpty()) {
+        emit linkChanged();
+        return;
+    }
+    pair(link);
+}
+
+void AppController::dismissPendingLink() {
+    m_pendingLink = {};
+    emit linkChanged();
+}
+
+void AppController::setPairError(const QString& message) {
+    m_pairing = false;
+    m_pairError = message;
+    emit linkChanged();
+    emit toastRequested(message, QStringLiteral("error"));
+}
+
+void AppController::pair(const PairLink& link) {
+    if (m_pairing) {
+        return;
+    }
+    m_pairing = true;
+    m_pairError.clear();
+    emit linkChanged();
+    m_sync.pair(link, platform::deviceName(), [this](const PairResult& result) {
+        if (!result.ok) {
+            setPairError(result.error);
+            return;
+        }
+        m_sync.disconnectDevice();
+        if (!m_config.setApiKey(result.key)) {
+            setPairError(QStringLiteral("Не удалось сохранить привязку на телефоне"));
+            return;
+        }
+        m_pairing = false;
+        m_config.mutableSettings().apiBaseUrl = result.baseUrl;
+        m_config.mutableSettings().accountName = result.name;
+        m_config.save();
+        m_planner.linkPerson(result.personId);
+        connectPlan();
+        emit linkChanged();
+        emit toastRequested(QStringLiteral("Телефон привязан: %1").arg(result.name), QStringLiteral("ok"));
+    });
+}
+
+void AppController::unpair() {
+    m_sync.disconnectDevice();
     m_config.clearApiKey();
+    m_config.mutableSettings().apiBaseUrl.clear();
+    m_config.mutableSettings().accountName.clear();
+    m_config.save();
+    m_planner.unlinkPerson();
     m_quotaRemaining = -1;
     m_quotaLimit = -1;
-    m_connectionStatus.clear();
-    m_connectionMessage.clear();
-    emit settingsChanged();
+    m_chatError.clear();
     emit chatChanged();
-    emit connectionChanged();
-    emit toastRequested(QStringLiteral("API-ключ удалён"), QStringLiteral("info"));
+    emit linkChanged();
+    emit toastRequested(QStringLiteral("Телефон отвязан, план остался на нём"), QStringLiteral("info"));
 }
 
-void AppController::testApiConnection() {
-    m_connectionStatus = QStringLiteral("checking");
-    m_connectionMessage = QStringLiteral("Проверка соединения...");
-    emit connectionChanged();
+void AppController::syncPlanNow() { m_sync.syncNow(); }
 
-    m_api.testConnection(
-        m_config.settings().apiBaseUrl,
-        m_config.apiKey(),
-        [this](const ApiHealthResult& res) {
-            m_connectionStatus = res.ok ? QStringLiteral("ok") : QStringLiteral("error");
-            m_connectionMessage = res.message;
-            if (res.ok) {
-                if (!res.defaultModel.isEmpty() && m_lastModelUsed.isEmpty()) {
-                    m_lastModelUsed = res.defaultModel;
-                }
-                applyUsage(res.usage);
-            }
-            emit connectionChanged();
+void AppController::connectPlan() {
+    m_sync.configure(m_config.settings().apiBaseUrl, m_config.apiKey(), currentTimeZoneId());
+    m_api.testConnection(m_config.settings().apiBaseUrl, m_config.apiKey(), [this](const ApiHealthResult& res) {
+        if (res.ok) {
+            applyUsage(res.usage);
             emit chatChanged();
-        });
+        }
+    });
 }
 
 void AppController::playFlipSound() {
@@ -460,6 +536,8 @@ bool AppController::importXml(const QString& path) {
         return false;
     }
     QXmlStreamReader xml(&file);
+    const QString server = m_config.settings().apiBaseUrl;
+    const QString account = m_config.settings().accountName;
     bool gotSettings = false;
     bool gotPlanner = false;
     while (!xml.atEnd()) {
@@ -469,9 +547,11 @@ bool AppController::importXml(const QString& path) {
         if (xml.name() == QLatin1String("settings")) {
             gotSettings = m_config.readSettingsElement(xml);
         } else if (xml.name() == QLatin1String("planner")) {
-            gotPlanner = m_planner.readPlannerElement(xml);
+            gotPlanner = m_planner.importPlannerElement(xml);
         }
     }
+    m_config.mutableSettings().apiBaseUrl = server;
+    m_config.mutableSettings().accountName = account;
     if (xml.hasError() || (!gotSettings && !gotPlanner)) {
         emit toastRequested(QStringLiteral("Некорректный формат XML"), QStringLiteral("error"));
         return false;
@@ -485,6 +565,7 @@ bool AppController::importXml(const QString& path) {
             m_config.settings().pomodoroShortBreakMin,
             m_config.settings().pomodoroLongBreakMin,
             m_config.settings().pomodoroRoundsTotal);
+        platform::keepScreenOn(m_config.settings().keepScreenOn);
         m_config.save();
         emit settingsChanged();
     }
@@ -507,6 +588,10 @@ void AppController::setScreenshotState(int viewIndex, bool settingsOpen, bool tr
 void AppController::populateDemoDataIfEmpty() {
     if (m_planner.isEmpty()) {
         m_planner.populateDemoData(QDate::currentDate());
+        m_demo = true;
+        m_config.mutableSettings().apiBaseUrl = QStringLiteral("https://planner.example.invalid");
+        m_config.mutableSettings().accountName = QStringLiteral("Алекс");
+        emit linkChanged();
         m_lastModelUsed = QStringLiteral("gemini-helium");
         m_quotaRemaining = 116;
         m_quotaLimit = 120;

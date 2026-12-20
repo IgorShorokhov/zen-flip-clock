@@ -2,6 +2,7 @@
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -79,7 +80,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ZenFlip"));
     app.setOrganizationName(QStringLiteral("ZenFlip"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationVersion(QStringLiteral("1.1.0"));
 
 #ifdef ZENFLIP_HAS_QUICKCONTROLS2
     QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -111,6 +112,8 @@ int main(int argc, char* argv[]) {
     }
 
     zenflip::AppController controller(dataDir);
+
+    QDesktopServices::setUrlHandler(QStringLiteral("zenflip"), &controller, "openLink");
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);

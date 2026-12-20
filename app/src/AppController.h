@@ -2,6 +2,7 @@
 
 #include "ClockEngine.h"
 #include "IcsParser.h"
+#include "PlanSync.h"
 #include "PlannerApiClient.h"
 #include "PlannerStore.h"
 #include "PomodoroEngine.h"
@@ -12,6 +13,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -42,9 +44,6 @@ class AppController : public QObject {
     Q_PROPERTY(QString themeId READ themeId NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList availableThemes READ availableThemes NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap theme READ theme NOTIFY settingsChanged)
-    Q_PROPERTY(QString apiBaseUrl READ apiBaseUrl NOTIFY settingsChanged)
-    Q_PROPERTY(bool hasApiKey READ hasApiKey NOTIFY settingsChanged)
-    Q_PROPERTY(QString apiKeyMasked READ apiKeyMasked NOTIFY settingsChanged)
     Q_PROPERTY(int pomodoroWorkMin READ pomodoroWorkMin NOTIFY settingsChanged)
     Q_PROPERTY(int pomodoroShortBreakMin READ pomodoroShortBreakMin NOTIFY settingsChanged)
     Q_PROPERTY(int pomodoroLongBreakMin READ pomodoroLongBreakMin NOTIFY settingsChanged)
@@ -79,8 +78,15 @@ class AppController : public QObject {
     Q_PROPERTY(int quotaRemaining READ quotaRemaining NOTIFY chatChanged)
     Q_PROPERTY(int quotaLimit READ quotaLimit NOTIFY chatChanged)
     Q_PROPERTY(QString lastModelUsed READ lastModelUsed NOTIFY chatChanged)
-    Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionChanged)
-    Q_PROPERTY(QString connectionMessage READ connectionMessage NOTIFY connectionChanged)
+
+    Q_PROPERTY(bool paired READ paired NOTIFY linkChanged)
+    Q_PROPERTY(bool pairing READ pairing NOTIFY linkChanged)
+    Q_PROPERTY(QString pairError READ pairError NOTIFY linkChanged)
+    Q_PROPERTY(QString pendingLinkHost READ pendingLinkHost NOTIFY linkChanged)
+    Q_PROPERTY(QString accountName READ accountName NOTIFY linkChanged)
+    Q_PROPERTY(QString serverHost READ serverHost NOTIFY linkChanged)
+    Q_PROPERTY(QString syncState READ syncState NOTIFY linkChanged)
+    Q_PROPERTY(QString syncMessage READ syncMessage NOTIFY linkChanged)
 
 public:
     explicit AppController(const QString& dataDir = QString(), QObject* parent = nullptr);
@@ -116,9 +122,6 @@ public:
     QString themeId() const;
     QVariantList availableThemes() const;
     QVariantMap theme() const;
-    QString apiBaseUrl() const;
-    bool hasApiKey() const;
-    QString apiKeyMasked() const;
     int pomodoroWorkMin() const;
     int pomodoroShortBreakMin() const;
     int pomodoroLongBreakMin() const;
@@ -153,8 +156,15 @@ public:
     int quotaRemaining() const;
     int quotaLimit() const;
     QString lastModelUsed() const;
-    QString connectionStatus() const;
-    QString connectionMessage() const;
+
+    bool paired() const;
+    bool pairing() const;
+    QString pairError() const;
+    QString pendingLinkHost() const;
+    QString accountName() const;
+    QString serverHost() const;
+    QString syncState() const;
+    QString syncMessage() const;
 
     Q_INVOKABLE void togglePomodoro();
     Q_INVOKABLE void resetPomodoro();
@@ -185,9 +195,14 @@ public:
     Q_INVOKABLE void applyProposal(const QString& messageId);
     Q_INVOKABLE void dismissProposal(const QString& messageId);
     Q_INVOKABLE void clearChatHistory();
-    Q_INVOKABLE void setApiConfig(const QString& baseUrl, const QString& apiKey);
-    Q_INVOKABLE void clearApiKey();
-    Q_INVOKABLE void testApiConnection();
+    Q_INVOKABLE void undoEdit(const QString& editId);
+
+    Q_INVOKABLE void pairWithLink(const QString& text);
+    Q_INVOKABLE void pasteLink();
+    Q_INVOKABLE void confirmPendingLink();
+    Q_INVOKABLE void dismissPendingLink();
+    Q_INVOKABLE void unpair();
+    Q_INVOKABLE void syncPlanNow();
 
     Q_INVOKABLE void playFlipSound();
     Q_INVOKABLE void playChime();
@@ -197,6 +212,9 @@ public:
     Q_INVOKABLE void setScreenshotState(int viewIndex, bool settingsOpen, bool triggerFlip);
 
     void populateDemoDataIfEmpty();
+
+public slots:
+    void openLink(const QUrl& url);
 
 signals:
     void clockChanged();
@@ -208,7 +226,7 @@ signals:
     void plannerChanged();
     void syncingCalendarsChanged();
     void chatChanged();
-    void connectionChanged();
+    void linkChanged();
     void toastRequested(const QString& message, const QString& kind);
     void hourChimed();
     void pomodoroPhaseFinished(const QString& phase);
@@ -218,6 +236,9 @@ signals:
 private:
     void saveSettingsAndNotify();
     void applyUsage(const ApiUsageInfo& usage);
+    void pair(const PairLink& link);
+    void setPairError(const QString& message);
+    void connectPlan();
     QString currentTimeZoneId() const;
 
     XmlConfigStore m_config;
@@ -229,6 +250,7 @@ private:
     IcsParser m_ics;
     PlannerStore m_planner;
     PlannerApiClient m_api;
+    PlanSync m_sync;
 
     bool m_syncingCalendars = false;
     int m_pendingCalSyncs = 0;
@@ -238,8 +260,11 @@ private:
     int m_quotaRemaining = -1;
     int m_quotaLimit = -1;
     QString m_lastModelUsed;
-    QString m_connectionStatus;
-    QString m_connectionMessage;
+
+    bool m_demo = false;
+    bool m_pairing = false;
+    QString m_pairError;
+    PairLink m_pendingLink;
 };
 
 }

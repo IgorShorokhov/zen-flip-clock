@@ -104,6 +104,16 @@ def test_the_later_edit_wins(world) -> None:
     assert tablet.sync(since=0)["items"] == []
 
 
+def test_phone_learns_that_its_old_edit_lost(world) -> None:
+    _, _, pair = world
+    first = pair()
+    second = pair()
+    first.sync(change("a", block()))
+    first.sync(change("a", None))
+    answer = second.sync(change("a", block(), age_ms=10_000_000))
+    assert [(i["id"], i["data"]) for i in answer["items"]] == [("a", None)]
+
+
 def test_same_content_does_not_raise_the_revision(world) -> None:
     _, _, pair = world
     phone = pair()

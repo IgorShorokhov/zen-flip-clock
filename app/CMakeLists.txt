@@ -17,6 +17,10 @@ add_library(zenflip_core STATIC
     src/core/PlannerStore.cpp
     src/core/PlannerApiClient.h
     src/core/PlannerApiClient.cpp
+    src/core/PlanSync.h
+    src/core/PlanSync.cpp
+    src/core/Platform.h
+    src/core/Platform.cpp
 )
 
 target_include_directories(zenflip_core PUBLIC
@@ -55,8 +59,8 @@ if(ANDROID)
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_COMPILE_SDK_VERSION 34
-        QT_ANDROID_VERSION_CODE 1
-        QT_ANDROID_VERSION_NAME "1.0.0"
+        QT_ANDROID_VERSION_CODE 2
+        QT_ANDROID_VERSION_NAME "1.1.0"
         QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     )
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/android")

@@ -22,19 +22,6 @@ bool isIsoDate(const QString& text) {
     return QDate::fromString(text, Qt::ISODate).isValid() && text.size() == 10;
 }
 
-QString sanitizeCategory(const QString& cat) {
-    const QString lower = cat.trimmed().toLower().left(24);
-    if (lower.isEmpty()) {
-        return QStringLiteral("other");
-    }
-    for (const QChar ch : lower) {
-        if (!ch.isLetterOrNumber() && ch != QLatin1Char('_') && ch != QLatin1Char('-')) {
-            return QStringLiteral("other");
-        }
-    }
-    return lower;
-}
-
 bool parseBool(const QString& val, bool fallback = false) {
     const QString lower = val.trimmed().toLower();
     if (lower == QStringLiteral("true") || lower == QStringLiteral("1")) return true;
@@ -126,6 +113,17 @@ QString PlannerStore::plannerPath() const {
     return QDir(m_storageDir).filePath(QStringLiteral("planner.xml"));
 }
 
+QString PlannerStore::normalizeCategory(const QString& category) {
+    static const QStringList known = {
+        QStringLiteral("deep"), QStringLiteral("study"), QStringLiteral("meeting"), QStringLiteral("sport"),
+        QStringLiteral("health"), QStringLiteral("routine"), QStringLiteral("rest"), QStringLiteral("other")
+    };
+    const QString lower = category.trimmed().toLower();
+    if (lower == QStringLiteral("break")) return QStringLiteral("rest");
+    if (lower == QStringLiteral("admin")) return QStringLiteral("routine");
+    return known.contains(lower) ? lower : QStringLiteral("other");
+}
+
 QString PlannerStore::makeId() {
     return QUuid::createUuid().toString(QUuid::Id128).left(12);
 }
@@ -178,6 +176,18 @@ bool PlannerStore::save() const {
 void PlannerStore::writePlannerElement(QXmlStreamWriter& xml) const {
     xml.writeStartElement(QStringLiteral("planner"));
     xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1"));
+
+    xml.writeStartElement(QStringLiteral("sync"));
+    xml.writeAttribute(QStringLiteral("person"), m_personId);
+    xml.writeAttribute(QStringLiteral("rev"), QString::number(m_rev));
+    xml.writeAttribute(QStringLiteral("lastEdit"), QString::number(m_lastEditSeq));
+    for (auto it = m_pending.constBegin(); it != m_pending.constEnd(); ++it) {
+        xml.writeStartElement(QStringLiteral("pending"));
+        xml.writeAttribute(QStringLiteral("key"), it.key());
+        xml.writeAttribute(QStringLiteral("at"), QString::number(it.value()));
+        xml.writeEndElement();
+    }
+    xml.writeEndElement();
 
     xml.writeStartElement(QStringLiteral("days"));
     for (auto it = m_days.constBegin(); it != m_days.constEnd(); ++it) {
@@ -294,6 +304,10 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
     QVector<CalendarSource> calendars;
     QMap<QString, QVector<IcsEvent>> calCache;
     QVector<ChatMessage> messages;
+    QMap<QString, qint64> pending;
+    QString personId;
+    qint64 rev = 0;
+    qint64 lastEdit = -1;
 
     QString currentDay;
     QString currentCacheCalId;
@@ -310,6 +324,10 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
                 m_calendars = calendars;
                 m_calendarCache = calCache;
                 m_chatMessages = messages;
+                m_personId = personId;
+                m_rev = rev;
+                m_lastEditSeq = lastEdit;
+                m_pending = pending;
                 pruneOldDays();
                 emit dataChanged();
                 return true;
@@ -330,7 +348,13 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
         const QString tag = xml.name().toString();
         const auto attrs = xml.attributes();
 
-        if (tag == QStringLiteral("day")) {
+        if (tag == QStringLiteral("sync")) {
+            personId = attrs.value(QStringLiteral("person")).toString();
+            rev = attrs.value(QStringLiteral("rev")).toLongLong();
+            lastEdit = attrs.hasAttribute(QStringLiteral("lastEdit")) ? attrs.value(QStringLiteral("lastEdit")).toLongLong() : -1;
+        } else if (tag == QStringLiteral("pending")) {
+            pending.insert(attrs.value(QStringLiteral("key")).toString(), attrs.value(QStringLiteral("at")).toLongLong());
+        } else if (tag == QStringLiteral("day")) {
             const QString d = attrs.value(QStringLiteral("date")).toString();
             currentDay = isIsoDate(d) ? d : QString();
         } else if (tag == QStringLiteral("block") && !currentDay.isEmpty()) {
@@ -340,7 +364,7 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
             b.title = attrs.value(QStringLiteral("title")).toString().left(160);
             b.startMin = qBound(0, attrs.value(QStringLiteral("startMin")).toInt(), 1439);
             b.endMin = qBound(b.startMin + 1, attrs.value(QStringLiteral("endMin")).toInt(), 1440);
-            b.category = sanitizeCategory(attrs.value(QStringLiteral("category")).toString());
+            b.category = PlannerStore::normalizeCategory(attrs.value(QStringLiteral("category")).toString());
             b.done = parseBool(attrs.value(QStringLiteral("done")).toString());
             b.notes = xml.readElementText(QXmlStreamReader::SkipChildElements).left(1000);
             if (!b.title.isEmpty()) {
@@ -352,9 +376,9 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
             if (t.id.isEmpty()) t.id = makeId();
             t.title = attrs.value(QStringLiteral("title")).toString().left(160);
             t.done = parseBool(attrs.value(QStringLiteral("done")).toString());
-            t.priority = qBound(1, attrs.value(QStringLiteral("priority")).toInt(), 5);
+            t.priority = qBound(1, attrs.value(QStringLiteral("priority")).toInt(), 3);
             t.dueDate = attrs.value(QStringLiteral("dueDate")).toString();
-            t.estMin = qBound(5, attrs.value(QStringLiteral("estMin")).toInt(), 480);
+            t.estMin = qBound(0, attrs.value(QStringLiteral("estMin")).toInt(), 480);
             if (!t.title.isEmpty()) {
                 tasks.append(t);
             }
@@ -426,6 +450,233 @@ bool PlannerStore::readPlannerElement(QXmlStreamReader& xml) {
         }
     }
     return false;
+}
+
+bool PlannerStore::importPlannerElement(QXmlStreamReader& xml) {
+    const QString person = m_personId;
+    const qint64 rev = m_rev;
+    const qint64 lastEdit = m_lastEditSeq;
+    QStringList before;
+    for (const auto& list : std::as_const(m_days)) {
+        for (const DayBlock& b : list) before.append(QStringLiteral("block:") + b.id);
+    }
+    for (const PlannerTask& t : std::as_const(m_tasks)) before.append(QStringLiteral("task:") + t.id);
+
+    if (!readPlannerElement(xml)) {
+        return false;
+    }
+    m_personId = person;
+    m_rev = rev;
+    m_lastEditSeq = lastEdit;
+    m_pending.clear();
+    if (!m_personId.isEmpty()) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (const QString& key : std::as_const(before)) m_pending.insert(key, now);
+        markEverything(now);
+        emit locallyChanged();
+    }
+    return true;
+}
+
+QString PlannerStore::personId() const { return m_personId; }
+qint64 PlannerStore::syncRev() const { return m_rev; }
+bool PlannerStore::hasPendingChanges() const { return !m_pending.isEmpty(); }
+
+void PlannerStore::linkPerson(const QString& personId) {
+    if (m_personId != personId) {
+        m_pending.clear();
+        m_lastEditSeq = -1;
+    }
+    m_personId = personId;
+    m_rev = 0;
+    markEverything(1);
+    save();
+    emit locallyChanged();
+}
+
+void PlannerStore::unlinkPerson() {
+    m_personId.clear();
+    m_rev = 0;
+    m_lastEditSeq = -1;
+    m_pending.clear();
+    save();
+}
+
+void PlannerStore::touch(const QString& kind, const QString& id) {
+    if (m_personId.isEmpty() || id.isEmpty()) {
+        return;
+    }
+    m_pending.insert(kind + QLatin1Char(':') + id, QDateTime::currentMSecsSinceEpoch());
+    emit locallyChanged();
+}
+
+void PlannerStore::markEverything(qint64 editedMs) {
+    auto mark = [this, editedMs](const QString& key) {
+        qint64& at = m_pending[key];
+        at = qMax(at, editedMs);
+    };
+    for (const auto& list : std::as_const(m_days)) {
+        for (const DayBlock& b : list) mark(QStringLiteral("block:") + b.id);
+    }
+    for (const PlannerTask& t : std::as_const(m_tasks)) mark(QStringLiteral("task:") + t.id);
+}
+
+DayBlock* PlannerStore::findBlock(const QString& id, QString* day) {
+    for (auto it = m_days.begin(); it != m_days.end(); ++it) {
+        for (DayBlock& b : it.value()) {
+            if (b.id == id) {
+                if (day) *day = it.key();
+                return &b;
+            }
+        }
+    }
+    return nullptr;
+}
+
+QVector<PlanChange> PlannerStore::pendingChanges(int limit) const {
+    QVector<PlanChange> out;
+    for (auto it = m_pending.constBegin(); it != m_pending.constEnd() && out.size() < limit; ++it) {
+        PlanChange change;
+        change.kind = it.key().section(QLatin1Char(':'), 0, 0);
+        change.id = it.key().section(QLatin1Char(':'), 1);
+        change.editedMs = it.value();
+        change.deleted = true;
+        if (change.kind == QStringLiteral("block")) {
+            for (auto day = m_days.constBegin(); day != m_days.constEnd() && change.deleted; ++day) {
+                for (const DayBlock& b : day.value()) {
+                    if (b.id != change.id) continue;
+                    change.deleted = false;
+                    change.day = day.key();
+                    change.data = {
+                        {QStringLiteral("title"), b.title},
+                        {QStringLiteral("start_min"), b.startMin},
+                        {QStringLiteral("end_min"), b.endMin},
+                        {QStringLiteral("category"), b.category},
+                        {QStringLiteral("done"), b.done},
+                        {QStringLiteral("notes"), b.notes}
+                    };
+                    break;
+                }
+            }
+        } else {
+            for (const PlannerTask& t : m_tasks) {
+                if (t.id != change.id) continue;
+                change.deleted = false;
+                change.data = {
+                    {QStringLiteral("title"), t.title},
+                    {QStringLiteral("done"), t.done},
+                    {QStringLiteral("priority"), t.priority},
+                    {QStringLiteral("due_date"), isIsoDate(t.dueDate) ? t.dueDate : QString()},
+                    {QStringLiteral("est_min"), t.estMin}
+                };
+                break;
+            }
+        }
+        out.append(change);
+    }
+    return out;
+}
+
+void PlannerStore::confirmChanges(const QVector<PlanChange>& sent) {
+    for (const PlanChange& change : sent) {
+        const QString key = change.kind + QLatin1Char(':') + change.id;
+        const auto it = m_pending.constFind(key);
+        if (it != m_pending.constEnd() && it.value() == change.editedMs) {
+            m_pending.erase(it);
+        }
+    }
+}
+
+void PlannerStore::removeLocal(const QString& kind, const QString& id) {
+    if (kind == QStringLiteral("block")) {
+        for (auto& list : m_days) {
+            list.removeIf([&id](const DayBlock& b) { return b.id == id; });
+        }
+    } else {
+        m_tasks.removeIf([&id](const PlannerTask& t) { return t.id == id; });
+    }
+}
+
+void PlannerStore::applyRemote(const QVector<PlanChange>& items, qint64 rev) {
+    bool changed = false;
+    for (const PlanChange& item : items) {
+        if (m_pending.contains(item.kind + QLatin1Char(':') + item.id)) {
+            continue;
+        }
+        const QVariantMap& d = item.data;
+        const QString title = d.value(QStringLiteral("title")).toString().trimmed().left(160);
+        if (item.deleted || title.isEmpty()) {
+            removeLocal(item.kind, item.id);
+            changed = true;
+            continue;
+        }
+        if (item.kind == QStringLiteral("block")) {
+            if (!isIsoDate(item.day)) continue;
+            DayBlock b;
+            b.id = item.id;
+            b.title = title;
+            b.startMin = qBound(0, d.value(QStringLiteral("start_min")).toInt(), 1439);
+            b.endMin = qBound(b.startMin + 1, d.value(QStringLiteral("end_min")).toInt(), 1440);
+            b.category = normalizeCategory(d.value(QStringLiteral("category")).toString());
+            b.done = d.value(QStringLiteral("done")).toBool();
+            b.notes = d.value(QStringLiteral("notes")).toString().left(1000);
+            removeLocal(item.kind, item.id);
+            m_days[item.day].append(b);
+        } else {
+            PlannerTask t;
+            t.id = item.id;
+            t.title = title;
+            t.done = d.value(QStringLiteral("done")).toBool();
+            t.priority = qBound(1, d.value(QStringLiteral("priority"), 2).toInt(), 3);
+            t.dueDate = d.value(QStringLiteral("due_date")).toString();
+            t.estMin = qBound(0, d.value(QStringLiteral("est_min"), 30).toInt(), 480);
+            const auto known = std::find_if(m_tasks.begin(), m_tasks.end(), [&t](const PlannerTask& other) { return other.id == t.id; });
+            if (known != m_tasks.end()) *known = t;
+            else m_tasks.append(t);
+        }
+        changed = true;
+    }
+    m_rev = rev;
+    if (changed) {
+        pruneOldDays();
+        emit dataChanged();
+    }
+    save();
+}
+
+QStringList PlannerStore::applyRemoteEdits(const QVector<RemoteEdit>& edits) {
+    QStringList fresh;
+    const bool first = m_lastEditSeq < 0;
+    qint64 last = qMax<qint64>(0, m_lastEditSeq);
+    bool changed = first;
+    for (const RemoteEdit& edit : edits) {
+        const auto known = std::find_if(m_chatMessages.begin(), m_chatMessages.end(), [&edit](const ChatMessage& m) { return m.id == edit.id; });
+        if (known != m_chatMessages.end()) {
+            const QString state = edit.undone ? QStringLiteral("undone") : QStringLiteral("remote");
+            if (known->appliedState != state) {
+                known->appliedState = state;
+                changed = true;
+            }
+        } else if (!first && edit.seq > m_lastEditSeq && !edit.undone) {
+            ChatMessage msg;
+            msg.id = edit.id;
+            msg.role = QStringLiteral("assistant");
+            msg.text = edit.summary;
+            msg.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+            msg.model = QStringLiteral("claude");
+            msg.appliedState = QStringLiteral("remote");
+            m_chatMessages.append(msg);
+            fresh.append(edit.summary);
+            changed = true;
+        }
+        last = qMax(last, edit.seq);
+    }
+    m_lastEditSeq = last;
+    if (changed) {
+        save();
+        emit dataChanged();
+    }
+    return fresh;
 }
 
 QString PlannerStore::selectedDate() const { return m_selectedDate; }
@@ -548,10 +799,11 @@ QString PlannerStore::addBlock(const QString& title, int startMin, int endMin, c
     b.title = cleanedTitle;
     b.startMin = qBound(0, startMin, 1439);
     b.endMin = qBound(b.startMin + 1, endMin, 1440);
-    b.category = sanitizeCategory(category);
+    b.category = PlannerStore::normalizeCategory(category);
     b.done = false;
     b.notes = notes.trimmed().left(1000);
     m_days[targetDate].append(b);
+    touch(QStringLiteral("block"), b.id);
     pruneOldDays();
     save();
     emit dataChanged();
@@ -559,50 +811,51 @@ QString PlannerStore::addBlock(const QString& title, int startMin, int endMin, c
 }
 
 bool PlannerStore::updateBlock(const QString& id, const QString& title, int startMin, int endMin, const QString& category, bool done, const QString& notes, const QString& isoDate) {
-    const QString targetDate = isIsoDate(isoDate) ? isoDate : m_selectedDate;
-    auto& list = m_days[targetDate];
-    for (DayBlock& b : list) {
-        if (b.id == id) {
-            if (!title.trimmed().isEmpty()) b.title = title.trimmed().left(160);
-            b.startMin = qBound(0, startMin, 1439);
-            b.endMin = qBound(b.startMin + 1, endMin, 1440);
-            b.category = sanitizeCategory(category);
-            b.done = done;
-            b.notes = notes.trimmed().left(1000);
-            save();
-            emit dataChanged();
-            return true;
-        }
+    QString day;
+    DayBlock* found = findBlock(id, &day);
+    if (!found) {
+        return false;
     }
-    return false;
+    DayBlock b = *found;
+    if (!title.trimmed().isEmpty()) b.title = title.trimmed().left(160);
+    b.startMin = qBound(0, startMin, 1439);
+    b.endMin = qBound(b.startMin + 1, endMin, 1440);
+    b.category = normalizeCategory(category);
+    b.done = done;
+    b.notes = notes.trimmed().left(1000);
+    if (isIsoDate(isoDate) && isoDate != day) {
+        removeLocal(QStringLiteral("block"), id);
+        m_days[isoDate].append(b);
+    } else {
+        *found = b;
+    }
+    touch(QStringLiteral("block"), id);
+    save();
+    emit dataChanged();
+    return true;
 }
 
-bool PlannerStore::toggleBlockDone(const QString& id, const QString& isoDate) {
-    const QString targetDate = isIsoDate(isoDate) ? isoDate : m_selectedDate;
-    auto& list = m_days[targetDate];
-    for (DayBlock& b : list) {
-        if (b.id == id) {
-            b.done = !b.done;
-            save();
-            emit dataChanged();
-            return true;
-        }
+bool PlannerStore::toggleBlockDone(const QString& id) {
+    DayBlock* b = findBlock(id);
+    if (!b) {
+        return false;
     }
-    return false;
+    b->done = !b->done;
+    touch(QStringLiteral("block"), id);
+    save();
+    emit dataChanged();
+    return true;
 }
 
-bool PlannerStore::deleteBlock(const QString& id, const QString& isoDate) {
-    const QString targetDate = isIsoDate(isoDate) ? isoDate : m_selectedDate;
-    auto& list = m_days[targetDate];
-    for (int i = 0; i < list.size(); ++i) {
-        if (list[i].id == id) {
-            list.removeAt(i);
-            save();
-            emit dataChanged();
-            return true;
-        }
+bool PlannerStore::deleteBlock(const QString& id) {
+    if (!findBlock(id)) {
+        return false;
     }
-    return false;
+    removeLocal(QStringLiteral("block"), id);
+    touch(QStringLiteral("block"), id);
+    save();
+    emit dataChanged();
+    return true;
 }
 
 QString PlannerStore::addTask(const QString& title, int priority, const QString& dueDate, int estMin) {
@@ -614,10 +867,11 @@ QString PlannerStore::addTask(const QString& title, int priority, const QString&
     t.id = makeId();
     t.title = cleanedTitle;
     t.done = false;
-    t.priority = qBound(1, priority, 5);
+    t.priority = qBound(1, priority, 3);
     t.dueDate = dueDate.trimmed().left(32);
-    t.estMin = qBound(5, estMin, 480);
+    t.estMin = qBound(0, estMin, 480);
     m_tasks.append(t);
+    touch(QStringLiteral("task"), t.id);
     save();
     emit dataChanged();
     return t.id;
@@ -627,6 +881,7 @@ bool PlannerStore::toggleTaskDone(const QString& id) {
     for (PlannerTask& t : m_tasks) {
         if (t.id == id) {
             t.done = !t.done;
+            touch(QStringLiteral("task"), id);
             save();
             emit dataChanged();
             return true;
@@ -639,6 +894,7 @@ bool PlannerStore::deleteTask(const QString& id) {
     for (int i = 0; i < m_tasks.size(); ++i) {
         if (m_tasks[i].id == id) {
             m_tasks.removeAt(i);
+            touch(QStringLiteral("task"), id);
             save();
             emit dataChanged();
             return true;
@@ -804,27 +1060,24 @@ bool PlannerStore::executeAction(const ChatAction& action) {
     if (action.type == QStringLiteral("update_block")) {
         const QString id = p.value(QStringLiteral("id")).toString();
         if (id.isEmpty()) return false;
-        auto& list = m_days[date];
-        for (DayBlock& b : list) {
-            if (b.id == id) {
-                if (p.contains(QStringLiteral("title"))) b.title = p.value(QStringLiteral("title")).toString().trimmed().left(160);
-                if (p.contains(QStringLiteral("start_min")) || p.contains(QStringLiteral("startMin"))) {
-                    b.startMin = qBound(0, p.value(QStringLiteral("start_min"), p.value(QStringLiteral("startMin"))).toInt(), 1439);
-                }
-                if (p.contains(QStringLiteral("end_min")) || p.contains(QStringLiteral("endMin"))) {
-                    b.endMin = qBound(b.startMin + 1, p.value(QStringLiteral("end_min"), p.value(QStringLiteral("endMin"))).toInt(), 1440);
-                }
-                if (p.contains(QStringLiteral("category"))) b.category = sanitizeCategory(p.value(QStringLiteral("category")).toString());
-                if (p.contains(QStringLiteral("done"))) b.done = p.value(QStringLiteral("done")).toBool();
-                if (p.contains(QStringLiteral("notes"))) b.notes = p.value(QStringLiteral("notes")).toString().trimmed().left(1000);
-                return true;
-            }
-        }
-        return false;
+        const DayBlock* found = findBlock(id);
+        if (!found) return false;
+        const DayBlock b = *found;
+        const int start = p.value(QStringLiteral("start_min"), p.value(QStringLiteral("startMin"), b.startMin)).toInt();
+        const int end = p.value(QStringLiteral("end_min"), p.value(QStringLiteral("endMin"), start + b.endMin - b.startMin)).toInt();
+        return updateBlock(
+            id,
+            p.value(QStringLiteral("title"), b.title).toString(),
+            start,
+            end,
+            p.value(QStringLiteral("category"), b.category).toString(),
+            p.value(QStringLiteral("done"), b.done).toBool(),
+            p.value(QStringLiteral("notes"), b.notes).toString(),
+            targetDate);
     }
     if (action.type == QStringLiteral("delete_block")) {
         const QString id = p.value(QStringLiteral("id")).toString();
-        return !id.isEmpty() && deleteBlock(id, date);
+        return !id.isEmpty() && deleteBlock(id);
     }
     if (action.type == QStringLiteral("add_task")) {
         const QString title = p.value(QStringLiteral("title")).toString().trimmed();
@@ -836,6 +1089,11 @@ bool PlannerStore::executeAction(const ChatAction& action) {
     }
     if (action.type == QStringLiteral("toggle_task")) {
         const QString id = p.value(QStringLiteral("id")).toString();
+        if (p.contains(QStringLiteral("done"))) {
+            for (const PlannerTask& t : std::as_const(m_tasks)) {
+                if (t.id == id && t.done == p.value(QStringLiteral("done")).toBool()) return true;
+            }
+        }
         return !id.isEmpty() && toggleTaskDone(id);
     }
     if (action.type == QStringLiteral("delete_task")) {
@@ -867,14 +1125,14 @@ void PlannerStore::populateDemoData(const QDate& date) {
     m_days[iso] = {
         {makeId(), QStringLiteral("Глубокий фокус: алгоритм"), 570, 660, QStringLiteral("deep"), true, QStringLiteral("Разобрать граф и написать тесты")},
         {makeId(), QStringLiteral("Разбор конспекта"), 750, 825, QStringLiteral("study"), false, QStringLiteral("Лекции 3–4, выписать формулы")},
-        {makeId(), QStringLiteral("Обед и прогулка"), 840, 900, QStringLiteral("break"), false, QString()},
+        {makeId(), QStringLiteral("Обед и прогулка"), 840, 900, QStringLiteral("rest"), false, QString()},
         {makeId(), QStringLiteral("Бег 5 км"), 1080, 1125, QStringLiteral("sport"), false, QStringLiteral("Лёгкий темп")}
     };
 
     m_tasks = {
-        {makeId(), QStringLiteral("Доделать лабораторную работу"), false, 5, iso, 90},
-        {makeId(), QStringLiteral("Повторить карточки слов"), false, 3, iso, 25},
-        {makeId(), QStringLiteral("Ответить на сообщения"), true, 2, iso, 15}
+        {makeId(), QStringLiteral("Доделать лабораторную работу"), false, 3, iso, 90},
+        {makeId(), QStringLiteral("Повторить карточки слов"), false, 2, iso, 25},
+        {makeId(), QStringLiteral("Ответить на сообщения"), true, 1, iso, 15}
     };
 
     CalendarSource demoCal;

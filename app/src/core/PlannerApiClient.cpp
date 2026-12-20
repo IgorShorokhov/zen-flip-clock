@@ -1,8 +1,10 @@
 #include "PlannerApiClient.h"
 
+#include <QDate>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSet>
@@ -49,7 +51,51 @@ ApiUsageInfo parseUsage(const QJsonObject& obj) {
     return u;
 }
 
-QString extractErrorMessage(const QByteArray& body, int status, const QString& fallback) {
+QVariantList renamed(const QVariantList& items, const QMap<QString, QString>& names) {
+    QVariantList out;
+    for (const QVariant& item : items) {
+        const QVariantMap source = item.toMap();
+        QVariantMap target;
+        for (auto it = names.constBegin(); it != names.constEnd(); ++it) {
+            if (source.contains(it.key())) target.insert(it.value(), source.value(it.key()));
+        }
+        out.append(target);
+    }
+    return out;
+}
+
+const QMap<QString, QString>& blockNames() {
+    static const QMap<QString, QString> names = {
+        {QStringLiteral("id"), QStringLiteral("id")}, {QStringLiteral("title"), QStringLiteral("title")},
+        {QStringLiteral("startMin"), QStringLiteral("start_min")}, {QStringLiteral("endMin"), QStringLiteral("end_min")},
+        {QStringLiteral("category"), QStringLiteral("category")}, {QStringLiteral("done"), QStringLiteral("done")},
+        {QStringLiteral("notes"), QStringLiteral("notes")}
+    };
+    return names;
+}
+
+const QMap<QString, QString>& eventNames() {
+    static const QMap<QString, QString> names = {
+        {QStringLiteral("id"), QStringLiteral("id")}, {QStringLiteral("title"), QStringLiteral("title")},
+        {QStringLiteral("startMin"), QStringLiteral("start_min")}, {QStringLiteral("endMin"), QStringLiteral("end_min")},
+        {QStringLiteral("allDay"), QStringLiteral("all_day")}, {QStringLiteral("calendarName"), QStringLiteral("calendar_name")},
+        {QStringLiteral("location"), QStringLiteral("location")}
+    };
+    return names;
+}
+
+const QMap<QString, QString>& taskNames() {
+    static const QMap<QString, QString> names = {
+        {QStringLiteral("id"), QStringLiteral("id")}, {QStringLiteral("title"), QStringLiteral("title")},
+        {QStringLiteral("done"), QStringLiteral("done")}, {QStringLiteral("priority"), QStringLiteral("priority")},
+        {QStringLiteral("dueDate"), QStringLiteral("due_date")}, {QStringLiteral("estMin"), QStringLiteral("est_min")}
+    };
+    return names;
+}
+
+}
+
+QString PlannerApiClient::errorMessage(const QByteArray& body, int status, const QString& fallback) {
     const QJsonDocument doc = QJsonDocument::fromJson(body);
     if (doc.isObject()) {
         const QJsonObject obj = doc.object();
@@ -64,8 +110,6 @@ QString extractErrorMessage(const QByteArray& body, int status, const QString& f
         return QStringLiteral("Ошибка сервера HTTP %1").arg(status);
     }
     return fallback;
-}
-
 }
 
 PlannerApiClient::PlannerApiClient(QObject* parent)
@@ -113,15 +157,17 @@ QString PlannerApiClient::buildActionSummary(const QString& type, const QVariant
     const QString title = payload.value(QStringLiteral("title")).toString().trimmed();
     const int startMin = payload.value(QStringLiteral("start_min"), payload.value(QStringLiteral("startMin"), -1)).toInt();
     const int endMin = payload.value(QStringLiteral("end_min"), payload.value(QStringLiteral("endMin"), -1)).toInt();
+    const QDate date = QDate::fromString(payload.value(QStringLiteral("date")).toString(), Qt::ISODate);
+    const QString day = date.isValid() ? date.toString(QStringLiteral("dd.MM")) + QLatin1Char(' ') : QString();
     if (type == QStringLiteral("add_block")) {
         if (startMin >= 0 && endMin > startMin) {
-            return QStringLiteral("%1–%2 · %3")
+            return day + QStringLiteral("%1–%2 · %3")
                 .arg(PlannerStore::formatMinutes(startMin), PlannerStore::formatMinutes(endMin), title);
         }
-        return QStringLiteral("Блок · %1").arg(title);
+        return day + QStringLiteral("Блок · %1").arg(title);
     }
     if (type == QStringLiteral("update_block")) {
-        return QStringLiteral("Изменить блок · %1").arg(title.isEmpty() ? payload.value(QStringLiteral("id")).toString() : title);
+        return day + QStringLiteral("Изменить блок · %1").arg(title.isEmpty() ? payload.value(QStringLiteral("id")).toString() : title);
     }
     if (type == QStringLiteral("delete_block")) {
         return QStringLiteral("Удалить блок · %1").arg(title.isEmpty() ? payload.value(QStringLiteral("id")).toString() : title);
@@ -220,7 +266,7 @@ void PlannerApiClient::testConnection(
         if (netErr != QNetworkReply::NoError || status >= 400) {
             ApiHealthResult r;
             r.ok = false;
-            r.message = extractErrorMessage(body, status, errStr);
+            r.message = errorMessage(body, status, errStr);
             callback(r);
             return;
         }
@@ -268,7 +314,7 @@ void PlannerApiClient::fetchMe(
 
         if (netErr != QNetworkReply::NoError || status >= 400) {
             partial.ok = false;
-            partial.message = extractErrorMessage(body, status, errStr);
+            partial.message = errorMessage(body, status, errStr);
             callback(partial);
             return;
         }
@@ -312,7 +358,7 @@ void PlannerApiClient::sendPlan(
     const QString key = apiKey.trimmed();
     if (key.isEmpty()) {
         ApiPlanResult r;
-        r.error = QStringLiteral("Сначала добавьте API-ключ в настройках");
+        r.error = QStringLiteral("Сначала привяжите телефон по ссылке");
         callback(r);
         return;
     }
@@ -325,9 +371,9 @@ void PlannerApiClient::sendPlan(
     }
 
     QJsonObject context;
-    context.insert(QStringLiteral("blocks"), QJsonArray::fromVariantList(blocks));
-    context.insert(QStringLiteral("calendar_events"), QJsonArray::fromVariantList(calendarEvents));
-    context.insert(QStringLiteral("tasks"), QJsonArray::fromVariantList(tasks));
+    context.insert(QStringLiteral("blocks"), QJsonArray::fromVariantList(renamed(blocks, blockNames())));
+    context.insert(QStringLiteral("calendar_events"), QJsonArray::fromVariantList(renamed(calendarEvents, eventNames())));
+    context.insert(QStringLiteral("tasks"), QJsonArray::fromVariantList(renamed(tasks, taskNames())));
 
     QJsonObject payload;
     payload.insert(QStringLiteral("message"), trimmedMsg);
@@ -354,7 +400,7 @@ void PlannerApiClient::sendPlan(
         if (netErr != QNetworkReply::NoError || status >= 400) {
             ApiPlanResult r;
             r.ok = false;
-            r.error = extractErrorMessage(body, status, errStr);
+            r.error = errorMessage(body, status, errStr);
             callback(r);
             return;
         }

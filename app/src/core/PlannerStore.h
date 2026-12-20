@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QVector>
@@ -62,6 +63,22 @@ struct ChatMessage {
     QString appliedState = QStringLiteral("none");
 };
 
+struct PlanChange {
+    QString kind;
+    QString id;
+    QString day;
+    qint64 editedMs = 0;
+    bool deleted = false;
+    QVariantMap data;
+};
+
+struct RemoteEdit {
+    qint64 seq = 0;
+    QString id;
+    QString summary;
+    bool undone = false;
+};
+
 class PlannerStore : public QObject {
     Q_OBJECT
 public:
@@ -73,6 +90,17 @@ public:
 
     void writePlannerElement(QXmlStreamWriter& xml) const;
     bool readPlannerElement(QXmlStreamReader& xml);
+    bool importPlannerElement(QXmlStreamReader& xml);
+
+    QString personId() const;
+    qint64 syncRev() const;
+    void linkPerson(const QString& personId);
+    void unlinkPerson();
+    bool hasPendingChanges() const;
+    QVector<PlanChange> pendingChanges(int limit) const;
+    void confirmChanges(const QVector<PlanChange>& sent);
+    void applyRemote(const QVector<PlanChange>& items, qint64 rev);
+    QStringList applyRemoteEdits(const QVector<RemoteEdit>& edits);
 
     QString selectedDate() const;
     void setSelectedDate(const QString& isoDate);
@@ -88,8 +116,8 @@ public:
 
     QString addBlock(const QString& title, int startMin, int endMin, const QString& category, const QString& notes, const QString& isoDate = QString());
     bool updateBlock(const QString& id, const QString& title, int startMin, int endMin, const QString& category, bool done, const QString& notes, const QString& isoDate = QString());
-    bool toggleBlockDone(const QString& id, const QString& isoDate = QString());
-    bool deleteBlock(const QString& id, const QString& isoDate = QString());
+    bool toggleBlockDone(const QString& id);
+    bool deleteBlock(const QString& id);
 
     QString addTask(const QString& title, int priority, const QString& dueDate, int estMin);
     bool toggleTaskDone(const QString& id);
@@ -118,13 +146,19 @@ public:
 
     static QString makeId();
     static QString formatMinutes(int minutes);
+    static QString normalizeCategory(const QString& category);
 
 signals:
     void dataChanged();
+    void locallyChanged();
 
 private:
     bool executeAction(const ChatAction& action);
     void pruneOldDays();
+    DayBlock* findBlock(const QString& id, QString* day = nullptr);
+    void touch(const QString& kind, const QString& id);
+    void markEverything(qint64 editedMs);
+    void removeLocal(const QString& kind, const QString& id);
 
     QString m_storageDir;
     QString m_selectedDate;
@@ -133,6 +167,11 @@ private:
     QVector<CalendarSource> m_calendars;
     QMap<QString, QVector<IcsEvent>> m_calendarCache;
     QVector<ChatMessage> m_chatMessages;
+
+    QString m_personId;
+    qint64 m_rev = 0;
+    qint64 m_lastEditSeq = -1;
+    QMap<QString, qint64> m_pending;
 };
 
 }

@@ -141,6 +141,7 @@ void XmlConfigStore::writeSettingsElement(QXmlStreamWriter& xml) const {
     xml.writeTextElement(QStringLiteral("ambientDim"), QString::number(qBound(0.0, m_settings.ambientDim, 0.7), 'f', 2));
     xml.writeTextElement(QStringLiteral("themeId"), m_settings.themeId);
     xml.writeTextElement(QStringLiteral("apiBaseUrl"), m_settings.apiBaseUrl);
+    xml.writeTextElement(QStringLiteral("accountName"), m_settings.accountName);
     xml.writeStartElement(QStringLiteral("pomodoro"));
     xml.writeAttribute(QStringLiteral("workMin"), QString::number(m_settings.pomodoroWorkMin));
     xml.writeAttribute(QStringLiteral("shortBreakMin"), QString::number(m_settings.pomodoroShortBreakMin));
@@ -207,6 +208,8 @@ bool XmlConfigStore::readSettingsElement(QXmlStreamReader& xml) {
             }
         } else if (tag == QStringLiteral("apiBaseUrl")) {
             m_settings.apiBaseUrl = text;
+        } else if (tag == QStringLiteral("accountName")) {
+            m_settings.accountName = text;
         }
     }
     clampSettings();
@@ -215,7 +218,6 @@ bool XmlConfigStore::readSettingsElement(QXmlStreamReader& xml) {
 
 QString XmlConfigStore::apiKey() const { return m_apiKey; }
 bool XmlConfigStore::hasApiKey() const { return !m_apiKey.isEmpty(); }
-QString XmlConfigStore::apiKeyMasked() const { return maskApiKey(m_apiKey); }
 
 bool XmlConfigStore::setApiKey(const QString& key) {
     const QString cleaned = key.trimmed();
@@ -232,20 +234,6 @@ bool XmlConfigStore::setApiKey(const QString& key) {
 void XmlConfigStore::clearApiKey() {
     m_apiKey.clear();
     QFile::remove(secretKeyPath());
-}
-
-QString XmlConfigStore::maskApiKey(const QString& rawKey) {
-    const QString key = rawKey.trimmed();
-    if (key.isEmpty()) {
-        return {};
-    }
-    if (key.size() <= 8) {
-        return QStringLiteral("••••");
-    }
-    if (key.startsWith(QStringLiteral("zfc_")) && key.size() >= 10) {
-        return key.left(8) + QStringLiteral("...••••");
-    }
-    return key.left(4) + QStringLiteral("...••••");
 }
 
 bool XmlConfigStore::loadSecretKey() {

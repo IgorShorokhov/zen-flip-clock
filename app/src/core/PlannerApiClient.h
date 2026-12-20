@@ -48,6 +48,7 @@ public:
         QString* errorOut = nullptr);
 
     static QString buildActionSummary(const QString& type, const QVariantMap& payload);
+    static QString errorMessage(const QByteArray& body, int status, const QString& fallback);
     static bool parsePlanResponse(const QByteArray& body, ApiPlanResult* out, QString* errorOut = nullptr);
 
     void testConnection(

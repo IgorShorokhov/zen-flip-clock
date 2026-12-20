@@ -19,6 +19,7 @@ struct AppSettings {
     qreal ambientDim = 0.0;
     QString themeId = QStringLiteral("amoled");
     QString apiBaseUrl;
+    QString accountName;
     int pomodoroWorkMin = 25;
     int pomodoroShortBreakMin = 5;
     int pomodoroLongBreakMin = 15;
@@ -45,11 +46,9 @@ public:
 
     QString apiKey() const;
     bool hasApiKey() const;
-    QString apiKeyMasked() const;
     bool setApiKey(const QString& key);
     void clearApiKey();
 
-    static QString maskApiKey(const QString& rawKey);
     static QString normalizeFilePath(const QString& pathOrUrl);
 
     void clampSettings();

@@ -329,6 +329,7 @@ class PlanStore:
     def sync(self, person_id: str, since: int, changes: list[dict[str, Any]], at: int | None = None) -> dict[str, Any]:
         received = now_ms() if at is None else at
         refused: list[str] = []
+        lost: list[tuple[str, str]] = []
         with self.db.transaction() as conn:
             stored = conn.execute(
                 "SELECT COUNT(*) FROM plan_items WHERE person_id = ? AND deleted = 0", (person_id,)
@@ -339,6 +340,7 @@ class PlanStore:
                 edited = received - change["age_ms"]
                 row = self._item(conn, person_id, kind, item_id)
                 if row is not None and row["updated_ms"] > edited:
+                    lost.append((kind, item_id))
                     continue
                 try:
                     data = None if change["data"] is None else CLEAN[kind](change["data"])
@@ -379,6 +381,8 @@ class PlanStore:
                         (person_id, last, start),
                     ).fetchall()
                 current = rows[-1]["rev"]
+            shown = {(r["kind"], r["id"]) for r in rows}
+            rows += [self._item(conn, person_id, kind, item_id) for kind, item_id in dict.fromkeys(lost) if (kind, item_id) not in shown]
             edits = conn.execute(
                 "SELECT seq, id, ts, summary, undone_at FROM plan_edits WHERE person_id = ? ORDER BY seq DESC LIMIT ?",
                 (person_id, EDITS_SHOWN),

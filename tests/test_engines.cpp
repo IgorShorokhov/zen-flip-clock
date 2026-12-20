@@ -184,7 +184,6 @@ private slots:
             s.pomodoroRoundsTotal = 6;
             QVERIFY(store.save());
             QVERIFY(store.setApiKey(fakeKey));
-            QCOMPARE(store.apiKeyMasked(), QStringLiteral("zfc_ab12...••••"));
         }
 
         QFile settingsFile(dir.filePath(QStringLiteral("settings.xml")));
