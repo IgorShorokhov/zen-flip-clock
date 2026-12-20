@@ -25,9 +25,6 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 - `themeId` (QString, default `"amoled"`)
 - `availableThemes` (QVariantList of `{id, name, bg, cardTop, cardBottom, cardBorder, text, muted, accent, danger}`)
 - `theme` (QVariantMap of active theme colors)
-- `apiBaseUrl` (QString, default `""`)
-- `hasApiKey` (bool — never exposes raw key to QML logs!)
-- `apiKeyMasked` (QString, e.g. `"zfc_ab12...••••"`)
 - `pomodoroWorkMin` (int, default `25`)
 - `pomodoroShortBreakMin` (int, default `5`)
 - `pomodoroLongBreakMin` (int, default `15`)
@@ -71,7 +68,7 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 ### AI Planner Chat properties & methods
 - `chatMessages` (QVariantList of `{id, role, text, timestamp, model, fallbackUsed, actions, appliedState}`)
   - `actions` is a list of `{id, type, summary, payload}` where `type` is `"add_block" | "update_block" | "delete_block" | "add_task" | "toggle_task" | "delete_task"`
-  - `appliedState` is `"none" | "pending" | "applied" | "dismissed"`
+  - `appliedState` is `"none" | "pending" | "applied" | "dismissed"`, and for edits made on the server `"remote" | "undone"` (`id` is the edit id)
 - `chatBusy` (bool)
 - `chatError` (QString)
 - `quotaRemaining` (int, `-1` if unknown)
@@ -80,10 +77,18 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 - `sendChatMessage(QString text)`
 - `applyProposal(QString messageId)`, `dismissProposal(QString messageId)`
 - `clearChatHistory()`
-- `setApiConfig(QString baseUrl, QString apiKey)` (if `apiKey` is empty, keeps existing key)
-- `clearApiKey()`
-- `testApiConnection()`
-- `connectionStatus` (QString: `"" | "ok" | "error" | "checking"`), `connectionMessage` (QString)
+- `undoEdit(QString editId)`
+
+### Pairing and plan sync
+- `paired` (bool), `pairing` (bool), `pairError` (QString), `accountName` (QString), `serverHost` (QString)
+- `syncState` (QString: `"off" | "syncing" | "ok" | "offline" | "revoked"`), `syncMessage` (QString)
+- `pairWithLink(QString text)`, `pasteLink()` (from the clipboard), `unpair()`, `syncPlanNow()`
+- `pendingLinkHost` (QString): host of a link opened from outside the app; nothing is sent until `confirmPendingLink()`, `dismissPendingLink()` drops it
+- The device key lives only in `api_key.secret` (0600) and is never exposed to QML
+
+`PlanSync` (`app/src/core/PlanSync.*`) sends local edits 0.7 s after the last one, then waits on `GET /v1/changes`. `PlannerStore` keeps the list of unsent edits in `planner.xml`, so they survive a restart. Every edit carries its age, the later edit wins, the phone clock does not matter. In the background the app stops waiting and syncs again when it returns. Calendar subscriptions and the chat stay on the phone.
+
+Block categories: `deep`, `study`, `meeting`, `sport`, `health`, `routine`, `rest`, `other`. Task priority: `1..3`, 3 is the most important.
 
 ### Audio, XML & Utility methods
 - `playFlipSound()`, `playChime()`, `setTheme(QString themeId)`
@@ -93,6 +98,12 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 
 ## Planner API Server Contract (HTTPS JSON, Bearer token)
 - `GET /v1/health` -> `{"ok": true, "default_model": "gemini-helium", "fallback_model": "claude-sonnet-5-5"}` (no auth, no internals)
+- `GET /link` -> page that opens `zenflip://pair?link=...`; the token stays after `#` and never reaches the server log
+- `POST /v1/pair` `{"token": "zfl_...", "device": "Pixel"}` -> `{"key", "person_id", "name", "role"}` (no auth, the link works once within 24 hours)
+- `POST /v1/unpair` (Bearer key)
+- `POST /v1/sync` (Bearer key) `{"since": 12, "timezone": "Europe/Moscow", "changes": [{"kind": "block|task", "id", "day", "age_ms", "data": {...} | null}]}` -> `{"rev", "more", "refused", "items", "edits"}`; `data: null` means deleted
+- `GET /v1/changes?since=12` (Bearer key) -> `{"rev"}`, answers as soon as the plan changes or after 25 s
+- `POST /v1/edits/{id}/undo` (Bearer key)
 - `GET /v1/me` (Bearer key) -> `{"key_id": "...", "label": "...", "status": "active", "requests_today": 3, "requests_limit_day": 120, "tokens_today": 4200, "tokens_limit_day": 150000}`
 - `POST /v1/plan` (Bearer key)
   - Request JSON:

@@ -1,14 +1,16 @@
 # ZenFlip Planner API Server
 
-Standalone FastAPI + SQLite (WAL) API server that powers AI day planning for ZenFlip.
+Standalone FastAPI + SQLite (WAL) server for ZenFlip: pairs phones by link, keeps each person's plan, answers in the planner chat and gives Claude tools to edit the plan.
 
 ## Features
 
-- Bearer API keys in format `zfc_<43-char token_urlsafe(32)>`
+- One-time pairing links `zfl_<32 characters>`, valid for 24 hours, only their SHA-256 is stored
+- A separate plan per person, shared by all phones of that person, with undo for edits made on the server
+- Bearer device keys in format `zfc_<43-char token_urlsafe(32)>`
 - Only `HMAC-SHA256(pepper, key)` is stored in SQLite (`0600` file permissions)
 - Role-based atomic quotas and concurrency limits enforced inside SQLite transactions
 - Brute-force protection with HMAC-hashed client IPs and temporary bans
-- Request size cap (32 KB middleware checking both `Content-Length` and actual streamed bytes)
+- Request size cap (middleware checking both `Content-Length` and actual streamed bytes)
 - Security headers on all responses (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`)
 - OpenAPI/Swagger disabled by default (`ZFC_DEBUG=0`)
 - Strict JSON action validation and sanitization via Pydantic
@@ -51,6 +53,10 @@ Key variables:
 Run with the same environment file used by the server:
 
 ```bash
+python -m app.admin public-url https://planner.example.com
+python -m app.admin link
+python -m app.admin link --friend "Alex"
+python -m app.admin devices
 python -m app.admin create --label "Alex" --role friend --active
 python -m app.admin create --label "Owner" --role owner --active
 python -m app.admin approve <key_id>
@@ -61,7 +67,17 @@ python -m app.admin stats
 python -m app.admin audit --limit 20
 ```
 
-The raw API key is printed exactly once at creation time.
+`public-url` is set once: links start with this address. `link` without `--friend` pairs one more phone with the owner's plan, with `--friend` it creates a person with a separate plan. `create` makes a raw key for scripts, the app does not need it; the key is printed once.
+
+## Tools for Claude
+
+`app/mcp_server.py` is an MCP server over stdin/stdout without dependencies. It works with the owner's plan in the same database:
+
+```json
+{"mcpServers": {"planner": {"command": "python3", "args": ["/opt/zfc-planner/app/mcp_server.py"], "env": {"ZFC_DB_PATH": "/var/lib/zfc-planner/planner.db"}}}}
+```
+
+Tools: `plan_get`, `plan_change`, `plan_undo`, `plan_history`, `planner_link`, `planner_devices`, `planner_device_remove`. Changes apply at once, an open app shows them within seconds, the owner can undo them in the app.
 
 ## Running
 
@@ -78,11 +94,13 @@ Example systemd unit and Caddy config templates are in `deploy/`:
 - `GET /v1/health` (no auth)
 - `GET /v1/me` (Bearer token)
 - `POST /v1/plan` (Bearer token)
+- `GET /link`, `POST /v1/pair` (no auth, one-time token)
+- `POST /v1/unpair`, `POST /v1/sync`, `GET /v1/changes`, `POST /v1/edits/{id}/undo` (Bearer token)
 
 Clients cannot choose the model, provider, system prompt, or quota limits.
 
 ## Tests
 
 ```bash
-pytest tests/test_server.py
+pytest tests
 ```

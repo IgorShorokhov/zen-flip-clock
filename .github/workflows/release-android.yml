@@ -80,8 +80,22 @@ jobs:
           cmake --build build-android --target apk --parallel
 
       - name: Collect and sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p apk-out
+          KEYSTORE="$RUNNER_TEMP/zenflip.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          else
+            echo "::warning::No signing key in secrets: this APK gets a one-time key and cannot update an installed app"
+            KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+            export KEYSTORE_PASSWORD
+            keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 \
+              -storepass:env KEYSTORE_PASSWORD -alias zenflip \
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=ZenFlip"
+          fi
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="${SDK_ROOT}/build-tools/34.0.0/apksigner"
           ZIPALIGN="${SDK_ROOT}/build-tools/34.0.0/zipalign"
@@ -91,20 +105,11 @@ jobs:
           fi
           echo "Selected SRC_APK=$SRC_APK"
           test -n "$SRC_APK"
-          if "$APKSIGNER" verify "$SRC_APK" > /dev/null 2>&1; then
-            cp "$SRC_APK" apk-out/ZenFlip-arm64-v8a.apk
-          else
-            keytool -genkeypair -v -keystore /tmp/zenflip-debug.jks \
-              -storepass android -keypass android -alias zenflip \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=ZenFlip,O=ZenFlip,C=US"
-            "$ZIPALIGN" -f -p 4 "$SRC_APK" /tmp/zenflip-aligned.apk
-            "$APKSIGNER" sign --ks /tmp/zenflip-debug.jks \
-              --ks-pass pass:android --key-pass pass:android \
-              --ks-key-alias zenflip \
-              --out apk-out/ZenFlip-arm64-v8a.apk /tmp/zenflip-aligned.apk
-          fi
-          "$APKSIGNER" verify --verbose apk-out/ZenFlip-arm64-v8a.apk
+          "$ZIPALIGN" -f -p 4 "$SRC_APK" "$RUNNER_TEMP/zenflip-aligned.apk"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias zenflip \
+            --out apk-out/ZenFlip-arm64-v8a.apk "$RUNNER_TEMP/zenflip-aligned.apk"
+          rm -f "$KEYSTORE"
+          "$APKSIGNER" verify --verbose --print-certs apk-out/ZenFlip-arm64-v8a.apk
           ls -lh apk-out/
           test -n "$(ls -A apk-out)"
 
