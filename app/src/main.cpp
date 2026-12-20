@@ -37,18 +37,20 @@ void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controlle
     QDir().mkpath(outDir);
     controller->populateDemoDataIfEmpty();
 
-    const QList<ShotStep> steps = {
-        {QStringLiteral("stopwatch.png"), 0, false, false, false, 390, 844, 320},
-        {QStringLiteral("clock.png"), 1, false, false, false, 390, 844, 320},
-        {QStringLiteral("clock_seconds.png"), 1, false, false, true, 390, 844, 320},
-        {QStringLiteral("clock_flip.png"), 1, false, true, false, 390, 844, 210},
-        {QStringLiteral("pomodoro.png"), 2, false, false, false, 390, 844, 320},
-        {QStringLiteral("day.png"), 3, false, false, false, 390, 844, 360},
-        {QStringLiteral("planner.png"), 4, false, false, false, 390, 844, 360},
-        {QStringLiteral("settings.png"), 1, true, false, false, 390, 844, 360},
-        {QStringLiteral("clock_landscape.png"), 1, false, false, false, 844, 390, 360},
-        {QStringLiteral("clock_landscape_sec.png"), 1, false, false, true, 844, 390, 360}
+    QList<ShotStep> steps;
+    const QList<QPair<QString, int>> views = {
+        {QStringLiteral("stopwatch"), 0}, {QStringLiteral("clock"), 1}, {QStringLiteral("pomodoro"), 2},
+        {QStringLiteral("day"), 3}, {QStringLiteral("planner"), 4}
     };
+    for (const auto& view : views) {
+        steps.append({view.first + QStringLiteral(".png"), view.second, false, false, false, 390, 844, 620});
+        steps.append({view.first + QStringLiteral("_landscape.png"), view.second, false, false, false, 844, 390, 620});
+    }
+    steps.append({QStringLiteral("clock_seconds.png"), 1, false, false, true, 390, 844, 620});
+    steps.append({QStringLiteral("clock_seconds_landscape.png"), 1, false, false, true, 844, 390, 620});
+    steps.append({QStringLiteral("clock_flip.png"), 1, false, true, false, 844, 390, 210});
+    steps.append({QStringLiteral("settings.png"), 1, true, false, false, 390, 844, 620});
+    steps.append({QStringLiteral("settings_landscape.png"), 1, true, false, false, 844, 390, 620});
 
     auto runStep = std::make_shared<std::function<void(int)>>();
     *runStep = [window, controller, outDir, steps, runStep](int index) {
@@ -86,8 +88,8 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 #endif
 
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-Bold.ttf"));
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-SemiBold.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-Light.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/BarlowCondensed-Medium.ttf"));
 
     QCommandLineParser parser;
     parser.addHelpOption();

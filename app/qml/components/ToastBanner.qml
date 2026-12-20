@@ -43,7 +43,7 @@ Item {
         message = msg
         kind = (toastKind !== undefined && toastKind !== "") ? toastKind : "info"
         showing = true
-        hideTimer.interval = (durationMs !== undefined && durationMs > 0) ? durationMs : 2800
+        hideTimer.interval = (durationMs !== undefined && durationMs > 0) ? durationMs : Math.max(2800, 1200 + msg.length * 55)
         hideTimer.restart()
     }
 
@@ -71,9 +71,9 @@ Item {
 
     Rectangle {
         id: pill
-        height: 40
-        width: Math.min(root.parent ? root.parent.width - 32 : 340, row.implicitWidth + 30)
-        radius: 20
+        height: Math.max(56, messageText.height + 26)
+        width: row.implicitWidth + 40
+        radius: 28
         color: root.bgColor
         border.color: root.borderColor
         border.width: 1
@@ -81,25 +81,27 @@ Item {
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: 8
+            spacing: 12
 
             AmbientIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.iconName
-                size: 16
+                size: 24
                 color: root.iconColor
             }
 
             Text {
+                id: messageText
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.message
                 color: root.textColor
                 font.family: root.fontFamily
-                font.pixelSize: 13
+                font.pixelSize: 17
                 font.weight: Font.Medium
                 elide: Text.ElideRight
-                maximumLineCount: 1
-                width: Math.min(implicitWidth, (root.parent ? root.parent.width - 96 : 260))
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                width: Math.min(implicitWidth, root.parent ? Math.min(root.parent.width, 640) - 108 : 260)
             }
         }
 

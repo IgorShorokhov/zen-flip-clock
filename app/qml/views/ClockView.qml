@@ -15,6 +15,12 @@ Item {
     property real _dimStart: 0.0
     property bool _dimDragging: false
 
+    readonly property bool landscape: width > height
+    readonly property bool batteryShown: app.showBattery && app.batteryPercent >= 0
+    readonly property color batteryColor: app.batteryCharging
+        ? root.theme.success
+        : (app.batteryPercent <= 15 ? root.theme.danger : root.theme.muted)
+
     function triggerFlip() {
         clockFace.triggerFlip()
     }
@@ -79,91 +85,76 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: Math.max(18, Math.round(parent.height * 0.032))
-        anchors.leftMargin: 24
-        anchors.rightMargin: 24
+        anchors.topMargin: 24
+        anchors.leftMargin: 26
+        anchors.rightMargin: 26
         height: 28
-        opacity: (app.showDate || (app.showBattery && app.batteryPercent >= 0)) ? 0.78 : 0.0
+        visible: !root.landscape
+
+        Text {
+            visible: app.showDate
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: app.dateText
+            color: root.theme.muted
+            font.family: root.theme.fontFamily
+            font.pixelSize: 19
+            font.weight: Font.Medium
+        }
 
         Row {
-            anchors.centerIn: parent
-            spacing: 10
-            visible: (app.showDate && app.dateText !== "") || (app.showBattery && app.batteryPercent >= 0)
+            visible: root.batteryShown
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
 
             Text {
-                visible: app.showDate && app.dateText !== ""
                 anchors.verticalCenter: parent.verticalCenter
-                text: app.dateText
-                color: root.theme.muted
+                text: app.batteryPercent + "%"
+                color: root.batteryColor
                 font.family: root.theme.fontFamily
-                font.pixelSize: Math.max(12, Math.min(14, Math.round(Math.min(root.width, root.height) * 0.032)))
+                font.pixelSize: 19
                 font.weight: Font.Medium
-                font.letterSpacing: 0.8
+                font.features: ({ "tnum": 1 })
             }
 
-            Row {
-                visible: app.showBattery && app.batteryPercent >= 0
+            AmbientIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: app.batteryPercent + "%"
-                    color: app.batteryPercent <= 15 && !app.batteryCharging ? root.theme.danger : root.theme.muted
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: Math.max(11, Math.min(13, Math.round(Math.min(root.width, root.height) * 0.029)))
-                    font.weight: Font.Medium
-                    font.features: ({ "tnum": 1 })
-                }
-
-                AmbientIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: app.batteryCharging ? "battery_charging" : "battery"
-                    size: 16
-                    color: app.batteryCharging
-                        ? root.theme.success
-                        : (app.batteryPercent <= 15 ? root.theme.danger : root.theme.muted)
-                }
+                name: app.batteryCharging ? "battery_charging" : "battery"
+                size: 26
+                color: root.batteryColor
             }
         }
     }
 
     FlipClockFace {
         id: clockFace
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: topBar.bottom
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: Math.max(20, Math.round(parent.width * 0.06))
-        anchors.rightMargin: Math.max(20, Math.round(parent.width * 0.06))
-        anchors.topMargin: Math.max(16, Math.round(parent.height * 0.025))
-        anchors.bottomMargin: Math.max(58, Math.round(parent.height * 0.095))
-
+        anchors.fill: parent
+        anchors.leftMargin: root.landscape ? 20 : 16
+        anchors.rightMargin: root.landscape ? 20 : 16
+        anchors.topMargin: root.landscape ? 18 : 66
+        anchors.bottomMargin: root.landscape ? 26 : 70
+        theme: root.theme
         hourText: app.hourText
         minuteText: app.minuteText
         secondText: app.secondText
-        ampmText: app.ampmText
         showSeconds: app.showSeconds
-        showSecondsCard: true
         offsetX: app.oledOffsetX
         offsetY: app.oledOffsetY
-        cardTop: root.theme.cardTop
-        cardBottom: root.theme.cardBottom
-        cardBorder: root.theme.cardBorder
-        textColor: root.theme.text
-        seamColor: root.theme.seam
-        isDark: root.theme.isDark
-        fontFamily: root.theme.digitFontFamily
+        topLabel: app.ampmText
+        bottomLabel: root.landscape && app.showDate ? app.dateText : ""
+        sideLabel: root.landscape && root.batteryShown ? app.batteryPercent + "%" : ""
+        sideLabelColor: root.batteryColor
     }
 
     Rectangle {
         id: dimPill
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: topBar.bottom
-        anchors.topMargin: 10
-        width: dimRow.implicitWidth + 24
-        height: 30
-        radius: 15
+        anchors.top: parent.top
+        anchors.topMargin: root.landscape ? 26 : 70
+        width: dimRow.implicitWidth + 36
+        height: 48
+        radius: 24
         color: root.theme.pillBg
         border.color: root.theme.pillBorder
         border.width: 1
@@ -177,12 +168,12 @@ Item {
         Row {
             id: dimRow
             anchors.centerIn: parent
-            spacing: 6
+            spacing: 10
 
             AmbientIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: app.ambientDim > 0.25 ? "moon" : "sun"
-                size: 14
+                size: 24
                 color: root.theme.accent
             }
 
@@ -191,7 +182,7 @@ Item {
                 text: Math.round((1.0 - app.ambientDim) * 100) + "%"
                 color: root.theme.text
                 font.family: root.theme.fontFamily
-                font.pixelSize: 12
+                font.pixelSize: 17
                 font.weight: Font.Medium
                 font.features: ({ "tnum": 1 })
             }
@@ -210,10 +201,10 @@ Item {
         id: quickMenuPill
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 72
-        height: 54
-        width: quickRow.implicitWidth + 22
-        radius: 27
+        anchors.bottomMargin: root.landscape ? 34 : 88
+        height: 72
+        width: quickRow.implicitWidth + 24
+        radius: 36
         color: root.theme.pillBg
         border.color: root.theme.pillBorder
         border.width: 1
@@ -232,126 +223,64 @@ Item {
         Row {
             id: quickRow
             anchors.centerIn: parent
-            spacing: 6
+            spacing: 4
 
-            Rectangle {
-                width: 42
-                height: 38
-                radius: 19
-                color: !app.is24Hour ? root.theme.alpha(root.theme.accent, 0.20) : "transparent"
+            component QuickButton: IconButton {
+                property bool on: false
+                implicitWidth: 60
+                implicitHeight: 56
+                fontFamily: root.theme.fontFamily
+                iconColor: on ? root.theme.accent : root.theme.muted
+                fill: on ? root.theme.alpha(root.theme.accent, 0.18) : "transparent"
+            }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: app.is24Hour ? "24" : "12"
-                    color: !app.is24Hour ? root.theme.accent : root.theme.text
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        app.is24Hour = !app.is24Hour
-                        root.userInteracted()
-                    }
+            QuickButton {
+                text: app.is24Hour ? "24" : "12"
+                label: "24h"
+                on: app.is24Hour
+                onClicked: {
+                    app.is24Hour = !app.is24Hour
+                    root.userInteracted()
                 }
             }
 
-            Rectangle {
-                width: 42
-                height: 38
-                radius: 19
-                color: app.showSeconds ? root.theme.alpha(root.theme.accent, 0.20) : "transparent"
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "SS"
-                    color: app.showSeconds ? root.theme.accent : root.theme.muted
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        app.showSeconds = !app.showSeconds
-                        root.userInteracted()
-                    }
+            QuickButton {
+                text: ":00"
+                label: "Seconds"
+                on: app.showSeconds
+                onClicked: {
+                    app.showSeconds = !app.showSeconds
+                    root.userInteracted()
                 }
             }
 
-            Rectangle {
-                width: 40
-                height: 38
-                radius: 19
-                color: app.flipSoundEnabled ? root.theme.alpha(root.theme.accent, 0.16) : "transparent"
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: app.flipSoundEnabled ? "sound_on" : "sound_off"
-                    size: 19
-                    color: app.flipSoundEnabled ? root.theme.text : root.theme.muted
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        app.flipSoundEnabled = !app.flipSoundEnabled
-                        root.userInteracted()
-                    }
+            QuickButton {
+                icon: app.flipSoundEnabled ? "sound_on" : "sound_off"
+                label: "Flip Sound"
+                on: app.flipSoundEnabled
+                onClicked: {
+                    app.flipSoundEnabled = !app.flipSoundEnabled
+                    root.userInteracted()
                 }
             }
 
-            Rectangle {
-                width: 40
-                height: 38
-                radius: 19
-                color: app.oledShiftEnabled ? root.theme.alpha(root.theme.accent, 0.16) : "transparent"
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "oled"
-                    size: 19
-                    color: app.oledShiftEnabled ? root.theme.accent : root.theme.muted
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        app.oledShiftEnabled = !app.oledShiftEnabled
-                        root.userInteracted()
-                    }
+            QuickButton {
+                icon: "oled"
+                label: "OLED Shift"
+                on: app.oledShiftEnabled
+                onClicked: {
+                    app.oledShiftEnabled = !app.oledShiftEnabled
+                    root.userInteracted()
                 }
             }
 
-            Rectangle {
-                width: 1
-                height: 22
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.theme.cardBorder
-            }
-
-            Rectangle {
-                width: 40
-                height: 38
-                radius: 19
-                color: "transparent"
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "settings"
-                    size: 19
-                    color: root.theme.text
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        root.quickMenuOpen = false
-                        root.settingsRequested()
-                    }
+            QuickButton {
+                icon: "settings"
+                label: "Settings"
+                iconColor: root.theme.text
+                onClicked: {
+                    root.quickMenuOpen = false
+                    root.settingsRequested()
                 }
             }
         }

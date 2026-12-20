@@ -26,6 +26,9 @@ QtObject {
     readonly property color backdrop: isDark ? Qt.rgba(0, 0, 0, 0.68) : Qt.rgba(0, 0, 0, 0.32)
     readonly property color subtleHighlight: isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.72)
 
+    readonly property color onAccent: isDark ? "#0A0A0D" : "#FFFFFF"
+    readonly property color track: alpha(text, isDark ? 0.14 : 0.12)
+
     readonly property color phaseWork: accent
     readonly property color phaseShortBreak: isDark ? "#7EC8B5" : "#2D826E"
     readonly property color phaseLongBreak: isDark ? "#B392D4" : "#6D4F94"
@@ -51,10 +54,11 @@ QtObject {
         case "deep": return accent
         case "study": return phaseShortBreak
         case "meeting": return warning
+        case "sport": return danger
         case "health": return success
         case "rest": return phaseLongBreak
-        case "admin": return muted
-        default: return accent
+        case "routine": return isDark ? "#6FB7D9" : "#2C7698"
+        default: return muted
         }
     }
 

@@ -79,9 +79,9 @@ Item {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 40
-                height: 4
-                radius: 2
+                width: 56
+                height: 5
+                radius: 2.5
                 color: root.handleColor
                 opacity: 0.45
             }
@@ -118,7 +118,7 @@ Item {
 
                 onReleased: {
                     root._dragging = false
-                    if (root._dragOffset > root._sheetH * 0.24 || velocity > 0.65)
+                    if (root._dragOffset > root._sheetH * 0.2 || velocity > 0.65)
                         root.close()
                     else
                         root._dragOffset = 0

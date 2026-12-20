@@ -7,34 +7,53 @@ Item {
     required property var theme
     signal settingsRequested()
 
-    property bool _holdPulse: false
+    property bool revealed: false
+    property real shown: controlsVisible ? 1.0 : 0.0
 
-    readonly property color phaseColor: root.theme.phaseColor(app.pomodoroPhase)
-    readonly property real ringSize: Math.min(
-        width - 36,
-        height - (height > width ? 180 : 120),
-        420
-    )
+    readonly property bool landscape: width > height
+    readonly property bool controlsVisible: !app.pomodoroRunning || revealed
+    readonly property color phaseColor: theme.phaseColor(app.pomodoroPhase)
+    readonly property string phaseName: {
+        if (app.pomodoroPhase === "short_break")
+            return "Short Break"
+        if (app.pomodoroPhase === "long_break")
+            return "Long Break"
+        return "Focus"
+    }
+    readonly property string roundText: app.pomodoroRound + "/" + app.pomodoroRoundsTotal
 
     function triggerFlip() {
         face.triggerFlip()
     }
 
-    function _pulseReset() {
-        _holdPulse = true
-        pulseTimer.restart()
-        app.resetPomodoro()
+    function reveal() {
+        revealed = true
+        hideTimer.restart()
+    }
+
+    Behavior on shown {
+        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+    }
+
+    Timer {
+        id: hideTimer
+        interval: 3500
+        onTriggered: root.revealed = false
+    }
+
+    Connections {
+        target: app
+        property bool wasRunning: false
+        function onPomodoroChanged() {
+            if (app.pomodoroRunning && !wasRunning)
+                root.reveal()
+            wasRunning = app.pomodoroRunning
+        }
     }
 
     Rectangle {
         anchors.fill: parent
         color: root.theme.bg
-    }
-
-    Timer {
-        id: pulseTimer
-        interval: 180
-        onTriggered: root._holdPulse = false
     }
 
     DragHandler {
@@ -48,174 +67,112 @@ Item {
         }
     }
 
-    Column {
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -18
-        spacing: Math.max(16, Math.round(root.height * 0.032))
+    TapHandler {
+        onTapped: {
+            if (root.controlsVisible && app.pomodoroRunning)
+                root.revealed = false
+            else
+                root.reveal()
+        }
+    }
 
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 10
+    Item {
+        id: header
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: 24
+        anchors.leftMargin: 26
+        anchors.rightMargin: 26
+        height: 28
+        visible: !root.landscape
 
-            AmbientIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: app.pomodoroPhase === "work" ? "pomodoro" : (app.pomodoroPhase === "short_break" ? "moon" : "sun")
-                size: 16
-                color: root.phaseColor
-            }
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.phaseName
+            color: root.phaseColor
+            font.family: root.theme.fontFamily
+            font.pixelSize: 19
+            font.weight: Font.Medium
+        }
 
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+        Text {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.roundText
+            color: root.theme.muted
+            font.family: root.theme.fontFamily
+            font.pixelSize: 19
+            font.weight: Font.Medium
+            font.features: ({ "tnum": 1 })
+        }
+    }
 
-                Repeater {
-                    model: Math.max(1, app.pomodoroRoundsTotal)
+    FlipClockFace {
+        id: face
+        x: root.landscape ? 20 : 16
+        y: root.landscape ? 18 : 66
+        width: root.width - x * 2 - (root.landscape ? root.shown * (controls.width + 14) : 0)
+        height: rounds.y - y - (root.landscape ? 12 : 20)
+        theme: root.theme
+        hourText: app.pomodoroMinuteText
+        minuteText: app.pomodoroSecondText
+        bottomLabel: root.landscape ? root.phaseName : ""
+        sideLabel: root.landscape ? root.roundText : ""
+    }
 
-                    Rectangle {
-                        required property int index
-                        readonly property bool filled: index < app.pomodoroRound
-                        readonly property bool current: index === app.pomodoroRound - 1
-                        width: current ? 16 : 6
-                        height: 6
-                        radius: 3
-                        color: filled ? root.phaseColor : root.theme.muted
-                        opacity: current ? 1.0 : (filled ? 0.55 : 0.25)
+    Row {
+        id: rounds
+        x: root.landscape ? 20 : 16
+        y: root.height - (root.landscape ? 38 : 72 + root.shown * 96)
+        width: root.width - x * 2
+        height: 8
+        spacing: 8
 
-                        Behavior on width {
-                            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-                        }
-                    }
+        Repeater {
+            model: Math.max(1, app.pomodoroRoundsTotal)
+
+            Rectangle {
+                id: segment
+                required property int index
+                readonly property bool current: index === app.pomodoroRound - 1
+                width: (rounds.width - rounds.spacing * (app.pomodoroRoundsTotal - 1)) / Math.max(1, app.pomodoroRoundsTotal)
+                height: rounds.height
+                radius: height / 2
+                color: index < app.pomodoroRound - 1 ? root.theme.alpha(root.theme.phaseWork, 0.5) : root.theme.track
+
+                Rectangle {
+                    visible: segment.current && width > 0
+                    width: Math.max(app.pomodoroProgress > 0 ? height : 0, parent.width * app.pomodoroProgress)
+                    height: parent.height
+                    radius: height / 2
+                    color: root.phaseColor
                 }
             }
         }
+    }
 
-        Item {
-            id: ringContainer
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.max(220, root.ringSize)
-            height: Math.max(220, root.ringSize)
-            scale: root._holdPulse ? 0.94 : 1.0
-
-            Behavior on scale {
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-            }
-
-            TapHandler {
-                onTapped: app.togglePomodoro()
-                onLongPressed: root._pulseReset()
-            }
-
-            CircularProgress {
-                anchors.fill: parent
-                progress: app.pomodoroProgress
-                strokeWidth: Math.max(4, Math.round(root.ringSize * 0.016))
-                trackColor: root.theme.alpha(root.theme.cardBorder, 0.85)
-                progressColor: root.phaseColor
-            }
-
-            FlipClockFace {
-                id: face
-                anchors.centerIn: parent
-                width: Math.round(ringContainer.width * 0.72)
-                height: Math.round(ringContainer.height * 0.44)
-                forceHorizontal: true
-                hourText: app.pomodoroMinuteText
-                minuteText: app.pomodoroSecondText
-                showSeconds: false
-                showAmPmOnTopCard: false
-                cardTop: root.theme.cardTop
-                cardBottom: root.theme.cardBottom
-                cardBorder: app.pomodoroRunning
-                    ? root.theme.alpha(root.phaseColor, 0.42)
-                    : root.theme.cardBorder
-                textColor: root.theme.text
-                seamColor: root.theme.seam
-                isDark: root.theme.isDark
-                fontFamily: root.theme.digitFontFamily
-            }
-        }
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: 60
-            width: actionsRow.implicitWidth + 24
-            radius: 30
-            color: root.theme.pillBg
-            border.color: root.theme.pillBorder
-            border.width: 1
-
-            Row {
-                id: actionsRow
-                anchors.centerIn: parent
-                spacing: 12
-
-                Rectangle {
-                    width: 46
-                    height: 46
-                    radius: 23
-                    color: resetArea.pressed ? root.theme.surfacePressed : "transparent"
-
-                    AmbientIcon {
-                        anchors.centerIn: parent
-                        name: "reset"
-                        size: 21
-                        color: root.theme.text
-                    }
-
-                    MouseArea {
-                        id: resetArea
-                        anchors.fill: parent
-                        onClicked: root._pulseReset()
-                    }
-                }
-
-                Rectangle {
-                    width: 58
-                    height: 46
-                    radius: 23
-                    color: app.pomodoroRunning
-                        ? root.theme.alpha(root.phaseColor, 0.22)
-                        : root.phaseColor
-                    scale: playArea.pressed ? 0.94 : 1.0
-
-                    Behavior on scale {
-                        NumberAnimation { duration: 120 }
-                    }
-
-                    AmbientIcon {
-                        anchors.centerIn: parent
-                        name: app.pomodoroRunning ? "pause" : "play"
-                        size: 22
-                        color: app.pomodoroRunning ? root.phaseColor : (root.theme.isDark ? "#0A0A0D" : "#FFFFFF")
-                    }
-
-                    MouseArea {
-                        id: playArea
-                        anchors.fill: parent
-                        onClicked: app.togglePomodoro()
-                    }
-                }
-
-                Rectangle {
-                    width: 46
-                    height: 46
-                    radius: 23
-                    color: skipArea.pressed ? root.theme.surfacePressed : "transparent"
-
-                    AmbientIcon {
-                        anchors.centerIn: parent
-                        name: "skip"
-                        size: 20
-                        color: root.theme.text
-                    }
-
-                    MouseArea {
-                        id: skipArea
-                        anchors.fill: parent
-                        onClicked: app.skipPomodoroPhase()
-                    }
-                }
-            }
+    TimerControls {
+        id: controls
+        theme: root.theme
+        vertical: root.landscape
+        running: app.pomodoroRunning
+        accent: root.phaseColor
+        thirdIcon: "skip"
+        thirdLabel: "Skip"
+        visible: root.shown > 0.01
+        enabled: root.controlsVisible
+        opacity: root.shown
+        x: root.landscape ? root.width - 20 - width * root.shown : (root.width - width) / 2
+        y: root.landscape ? face.y : root.height - 64 - 72 * root.shown
+        height: root.landscape ? face.height : 72
+        onResetClicked: app.resetPomodoro()
+        onPlayClicked: app.togglePomodoro()
+        onThirdClicked: {
+            app.skipPomodoroPhase()
+            if (app.pomodoroRunning)
+                root.reveal()
         }
     }
 }

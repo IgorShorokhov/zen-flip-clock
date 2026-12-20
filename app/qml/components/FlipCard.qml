@@ -10,16 +10,21 @@ Item {
     property color textColor: "#EAEAE8"
     property color seamColor: "#000000"
     property bool isDark: true
-    property real cornerRadius: Math.max(10, Math.round(height * 0.085))
-    property real seamHeight: Math.max(2, Math.round(height * 0.015))
+    property real cornerRadius: Math.max(12, Math.round(Math.min(height, width) * 0.085))
+    property real seamHeight: Math.max(2, Math.round(height * 0.012))
     property string fontFamily: "Barlow Condensed"
-    property int fontWeight: Font.DemiBold
-    property real fontPixelSize: Math.max(18, Math.round(height * 0.78))
-    property real letterSpacing: fontPixelSize * 0.015
-    property real digitYOffset: -Math.round(height * 0.042)
-    property string badgeText: ""
-    property bool badgeTop: true
-    property real badgeOpacity: 0.72
+    property int fontWeight: Font.Light
+    property real fontPixelSize: Math.max(18, Math.round(Math.min(height * 0.98, width * 1.04)))
+    property real letterSpacing: fontPixelSize * 0.01
+    property real digitYOffset: -Math.round(fontPixelSize * 0.052)
+    property string labelFamily: ""
+    property color labelColor: textColor
+    property real labelSize: Math.max(15, Math.min(22, Math.round(height * 0.055)))
+    property string topLabel: ""
+    property string bottomLabel: ""
+    property string sideLabel: ""
+    property color sideLabelColor: labelColor
+    property real sideLabelSize: labelSize
     property int flipDuration: 560
     property bool animateOnChange: true
     property bool showBorder: !isDark
@@ -71,6 +76,16 @@ Item {
         flipAnim.start()
     }
 
+    function _tilt(angle, originY) {
+        var rad = angle * Math.PI / 180
+        var sin = Math.sin(rad)
+        var lens = -sin / (height * 10)
+        var shift = Qt.matrix4x4(1, 0, 0, width / 2, 0, 1, 0, originY, 0, 0, 1, 0, 0, 0, 0, 1)
+        var back = Qt.matrix4x4(1, 0, 0, -width / 2, 0, 1, 0, -originY, 0, 0, 1, 0, 0, 0, 0, 1)
+        var fold = Qt.matrix4x4(1, 0, 0, 0, 0, Math.cos(rad), 0, 0, 0, 0, 1, 0, 0, lens, 0, 1)
+        return shift.times(fold).times(back)
+    }
+
     function triggerFlip(previewFrom) {
         var fromVal = (previewFrom !== undefined && previewFrom !== "") ? previewFrom : text
         _startFlip(fromVal, text)
@@ -91,119 +106,94 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: root.cornerRadius
-        color: root.cardBottom
-        border.color: root.cardBorder
-        border.width: root.showBorder ? 1 : 0
-    }
+    component Half: Item {
+        id: half
 
-    Item {
-        id: staticTopHalf
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: root._halfH
+        property bool upper: true
+        property string value: ""
+
+        width: root.width
+        height: upper ? root._halfH : root.height - root._halfH
         clip: true
 
-        Rectangle {
+        Item {
+            y: half.upper ? 0 : -root._halfH
             width: root.width
             height: root.height
-            radius: root.cornerRadius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.cardTop }
-                GradientStop { position: 0.5; color: root.cardTop }
-                GradientStop { position: 1.0; color: root.cardBottom }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: root.cornerRadius
+                border.color: root.cardBorder
+                border.width: root.showBorder ? 1 : 0
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: root.cardTop }
+                    GradientStop { position: 0.5; color: half.upper ? root.cardTop : root.cardBottom }
+                    GradientStop { position: 1.0; color: root.cardBottom }
+                }
             }
-            border.color: root.cardBorder
-            border.width: root.showBorder ? 1 : 0
-        }
 
-        Text {
-            width: root.width
-            height: root.height
-            y: root.digitYOffset
-            text: root._newText
-            color: root.textColor
-            font.family: root.fontFamily
-            font.weight: root.fontWeight
-            font.pixelSize: root.fontPixelSize
-            font.letterSpacing: root.letterSpacing
-            font.features: ({ "tnum": 1, "lnum": 1 })
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.QtRendering
-        }
+            Text {
+                width: parent.width
+                height: parent.height
+                y: root.digitYOffset
+                text: half.value
+                color: root.textColor
+                font.family: root.fontFamily
+                font.weight: root.fontWeight
+                font.pixelSize: root.fontPixelSize
+                font.letterSpacing: root.letterSpacing
+                font.features: ({ "tnum": 1, "lnum": 1 })
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                renderType: Text.QtRendering
+            }
 
-        Text {
-            visible: root.badgeText !== "" && root.badgeTop
-            text: root.badgeText
-            color: root.textColor
-            opacity: root.badgeOpacity
-            font.family: root.fontFamily
-            font.weight: Font.Bold
-            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
-            font.letterSpacing: 1.0
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.leftMargin: Math.round(root.width * 0.075)
-            anchors.topMargin: Math.round(root.height * 0.06)
+            Label {
+                visible: half.upper && text !== ""
+                text: root.topLabel
+                anchors.left: parent.left
+                anchors.top: parent.top
+            }
+
+            Label {
+                visible: !half.upper && text !== ""
+                text: root.bottomLabel
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+            }
+
+            Label {
+                visible: !half.upper && text !== ""
+                text: root.sideLabel
+                color: root.sideLabelColor
+                font.pixelSize: root.sideLabelSize
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+            }
         }
     }
 
-    Item {
-        id: staticBottomHalf
-        anchors.left: parent.left
-        anchors.right: parent.right
+    component Label: Text {
+        anchors.leftMargin: Math.max(14, Math.round(root.cornerRadius * 0.75))
+        anchors.rightMargin: anchors.leftMargin
+        anchors.topMargin: Math.max(10, Math.round(root.cornerRadius * 0.5))
+        anchors.bottomMargin: anchors.topMargin
+        color: root.labelColor
+        font.family: root.labelFamily
+        font.pixelSize: root.labelSize
+        font.weight: Font.Medium
+        font.features: ({ "tnum": 1 })
+    }
+
+    Half {
+        value: root._newText
+    }
+
+    Half {
         y: root._halfH
-        height: root.height - root._halfH
-        clip: true
-
-        Rectangle {
-            y: -root._halfH
-            width: root.width
-            height: root.height
-            radius: root.cornerRadius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.cardTop }
-                GradientStop { position: 0.5; color: root.cardBottom }
-                GradientStop { position: 1.0; color: root.cardBottom }
-            }
-            border.color: root.cardBorder
-            border.width: root.showBorder ? 1 : 0
-        }
-
-        Text {
-            y: -root._halfH + root.digitYOffset
-            width: root.width
-            height: root.height
-            text: root._flipping ? root._oldText : root._newText
-            color: root.textColor
-            font.family: root.fontFamily
-            font.weight: root.fontWeight
-            font.pixelSize: root.fontPixelSize
-            font.letterSpacing: root.letterSpacing
-            font.features: ({ "tnum": 1, "lnum": 1 })
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.QtRendering
-        }
-
-        Text {
-            visible: root.badgeText !== "" && !root.badgeTop
-            text: root.badgeText
-            color: root.textColor
-            opacity: root.badgeOpacity
-            font.family: root.fontFamily
-            font.weight: Font.Bold
-            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
-            font.letterSpacing: 1.0
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: Math.round(root.width * 0.075)
-            anchors.bottomMargin: Math.round(root.height * 0.06)
-        }
+        upper: false
+        value: root._flipping ? root._oldText : root._newText
 
         Rectangle {
             anchors.fill: parent
@@ -219,64 +209,11 @@ Item {
         }
     }
 
-    Item {
+    Half {
         id: topFlap
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: root._halfH
-        clip: true
         visible: root._flipping && root._progress <= root._topSplit
-        transform: Rotation {
-            origin.x: topFlap.width / 2
-            origin.y: topFlap.height
-            axis { x: 1; y: 0; z: 0 }
-            angle: root._topAngle
-        }
-
-        Rectangle {
-            width: root.width
-            height: root.height
-            radius: root.cornerRadius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.cardTop }
-                GradientStop { position: 0.5; color: root.cardTop }
-                GradientStop { position: 1.0; color: root.cardBottom }
-            }
-            border.color: root.cardBorder
-            border.width: root.showBorder ? 1 : 0
-        }
-
-        Text {
-            width: root.width
-            height: root.height
-            y: root.digitYOffset
-            text: root._oldText
-            color: root.textColor
-            font.family: root.fontFamily
-            font.weight: root.fontWeight
-            font.pixelSize: root.fontPixelSize
-            font.letterSpacing: root.letterSpacing
-            font.features: ({ "tnum": 1, "lnum": 1 })
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.QtRendering
-        }
-
-        Text {
-            visible: root.badgeText !== "" && root.badgeTop
-            text: root.badgeText
-            color: root.textColor
-            opacity: root.badgeOpacity
-            font.family: root.fontFamily
-            font.weight: Font.Bold
-            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
-            font.letterSpacing: 1.0
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.leftMargin: Math.round(root.width * 0.075)
-            anchors.topMargin: Math.round(root.height * 0.06)
-        }
+        value: root._oldText
+        transform: Matrix4x4 { matrix: root._tilt(root._topAngle, topFlap.height) }
 
         Rectangle {
             anchors.fill: parent
@@ -288,65 +225,13 @@ Item {
         }
     }
 
-    Item {
+    Half {
         id: bottomFlap
-        anchors.left: parent.left
-        anchors.right: parent.right
         y: root._halfH
-        height: root.height - root._halfH
-        clip: true
+        upper: false
         visible: root._flipping && root._progress > root._topSplit
-        transform: Rotation {
-            origin.x: bottomFlap.width / 2
-            origin.y: 0
-            axis { x: 1; y: 0; z: 0 }
-            angle: root._botAngle
-        }
-
-        Rectangle {
-            y: -root._halfH
-            width: root.width
-            height: root.height
-            radius: root.cornerRadius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.cardTop }
-                GradientStop { position: 0.5; color: root.cardBottom }
-                GradientStop { position: 1.0; color: root.cardBottom }
-            }
-            border.color: root.cardBorder
-            border.width: root.showBorder ? 1 : 0
-        }
-
-        Text {
-            y: -root._halfH + root.digitYOffset
-            width: root.width
-            height: root.height
-            text: root._newText
-            color: root.textColor
-            font.family: root.fontFamily
-            font.weight: root.fontWeight
-            font.pixelSize: root.fontPixelSize
-            font.letterSpacing: root.letterSpacing
-            font.features: ({ "tnum": 1, "lnum": 1 })
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.QtRendering
-        }
-
-        Text {
-            visible: root.badgeText !== "" && !root.badgeTop
-            text: root.badgeText
-            color: root.textColor
-            opacity: root.badgeOpacity
-            font.family: root.fontFamily
-            font.weight: Font.Bold
-            font.pixelSize: Math.max(10, Math.round(root.height * 0.095))
-            font.letterSpacing: 1.0
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: Math.round(root.width * 0.075)
-            anchors.bottomMargin: Math.round(root.height * 0.06)
-        }
+        value: root._newText
+        transform: Matrix4x4 { matrix: root._tilt(root._botAngle, 0) }
 
         Rectangle {
             anchors.fill: parent
@@ -360,7 +245,6 @@ Item {
     }
 
     Rectangle {
-        id: hingeSeam
         anchors.left: parent.left
         anchors.right: parent.right
         y: root._halfH - Math.floor(root.seamHeight / 2)

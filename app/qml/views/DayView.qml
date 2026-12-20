@@ -17,13 +17,31 @@ Item {
     property bool editDone: false
     property string editNotes: ""
 
-    readonly property var categoryIds: ["deep", "study", "meeting", "health", "admin", "rest"]
+    readonly property bool landscape: width > height
+    readonly property var categories: [
+        { id: "deep", name: "Deep work" },
+        { id: "study", name: "Study" },
+        { id: "meeting", name: "Meeting" },
+        { id: "sport", name: "Sport" },
+        { id: "health", name: "Health" },
+        { id: "routine", name: "Routine" },
+        { id: "rest", name: "Rest" },
+        { id: "other", name: "Other" }
+    ]
+    property string _lastToday: ""
 
     readonly property string todayIso: {
+        var tick = app.dateText
         var d = new Date()
         var m = d.getMonth() + 1
         var day = d.getDate()
         return d.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (day < 10 ? "0" + day : day)
+    }
+
+    onTodayIsoChanged: {
+        if (_lastToday !== "" && app.selectedDate === _lastToday)
+            app.setSelectedDate(todayIso)
+        _lastToday = todayIso
     }
 
     readonly property bool isToday: app.selectedDate === todayIso
@@ -82,7 +100,7 @@ Item {
     }
 
     function fmtMin(m) {
-        var clamped = Math.max(0, Math.min(1439, m))
+        var clamped = Math.max(0, Math.min(1440, m))
         var hh = Math.floor(clamped / 60)
         var mm = clamped % 60
         return (hh < 10 ? "0" + hh : hh) + ":" + (mm < 10 ? "0" + mm : mm)
@@ -158,43 +176,26 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: Math.max(16, Math.round(parent.height * 0.028))
-        anchors.leftMargin: 18
-        anchors.rightMargin: 18
-        height: 44
+        anchors.topMargin: root.landscape ? 12 : 22
+        anchors.leftMargin: 10
+        anchors.rightMargin: 16
+        height: 52
 
         Row {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
 
-            Rectangle {
-                width: 34
-                height: 34
-                radius: 17
-                color: prevArea.pressed ? root.theme.surfacePressed : "transparent"
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "chevron_left"
-                    size: 18
-                    color: root.theme.muted
-                }
-
-                MouseArea {
-                    id: prevArea
-                    anchors.fill: parent
-                    onClicked: app.shiftSelectedDate(-1)
-                }
+            IconButton {
+                icon: "chevron_left"
+                label: "Previous day"
+                iconColor: root.theme.text
+                onClicked: app.shiftSelectedDate(-1)
             }
 
-            Rectangle {
-                height: 32
-                width: dateLabel.implicitWidth + 20
-                radius: 16
-                color: root.isToday ? root.theme.alpha(root.theme.accent, 0.16) : root.theme.cardTop
-                border.color: root.isToday ? root.theme.alpha(root.theme.accent, 0.35) : root.theme.cardBorder
-                border.width: 1
+            IconButton {
+                implicitWidth: dateLabel.implicitWidth + 24
+                label: dateLabel.text
+                onClicked: app.setSelectedDate(root.todayIso)
 
                 Text {
                     id: dateLabel
@@ -202,95 +203,47 @@ Item {
                     text: root.shortDateLabel(app.selectedDate)
                     color: root.isToday ? root.theme.accent : root.theme.text
                     font.family: root.theme.fontFamily
-                    font.pixelSize: 13
+                    font.pixelSize: 21
                     font.weight: Font.DemiBold
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: app.setSelectedDate(root.todayIso)
                 }
             }
 
-            Rectangle {
-                width: 34
-                height: 34
-                radius: 17
-                color: nextArea.pressed ? root.theme.surfacePressed : "transparent"
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "chevron_right"
-                    size: 18
-                    color: root.theme.muted
-                }
-
-                MouseArea {
-                    id: nextArea
-                    anchors.fill: parent
-                    onClicked: app.shiftSelectedDate(1)
-                }
+            IconButton {
+                icon: "chevron_right"
+                label: "Next day"
+                iconColor: root.theme.text
+                onClicked: app.shiftSelectedDate(1)
             }
         }
 
         Row {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            spacing: 8
 
-            Rectangle {
-                width: 36
-                height: 36
-                radius: 18
-                color: syncArea.pressed ? root.theme.surfacePressed : root.theme.cardTop
-                border.color: root.theme.cardBorder
-                border.width: 1
+            IconButton {
+                visible: app.calendars && app.calendars.length > 0
+                icon: "sync"
+                label: "Sync calendars"
+                iconColor: app.syncingCalendars ? root.theme.accent : root.theme.muted
+                onClicked: app.syncCalendars()
 
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "sync"
-                    size: 17
-                    color: app.syncingCalendars ? root.theme.accent : root.theme.muted
-
-                    RotationAnimation on rotation {
-                        from: 0
-                        to: 360
-                        duration: 950
-                        loops: Animation.Infinite
-                        running: app.syncingCalendars
-                    }
-                }
-
-                MouseArea {
-                    id: syncArea
-                    anchors.fill: parent
-                    onClicked: app.syncCalendars()
+                RotationAnimation on rotation {
+                    from: 0
+                    to: 360
+                    duration: 950
+                    loops: Animation.Infinite
+                    running: app.syncingCalendars
+                    onStopped: parent.rotation = 0
                 }
             }
 
-            Rectangle {
-                width: 36
-                height: 36
-                radius: 18
-                color: root.theme.accent
-                scale: addArea.pressed ? 0.93 : 1.0
-
-                Behavior on scale {
-                    NumberAnimation { duration: 120 }
-                }
-
-                AmbientIcon {
-                    anchors.centerIn: parent
-                    name: "plus"
-                    size: 18
-                    color: root.theme.isDark ? "#0A0A0D" : "#FFFFFF"
-                }
-
-                MouseArea {
-                    id: addArea
-                    anchors.fill: parent
-                    onClicked: root.openNewBlock()
-                }
+            IconButton {
+                icon: "plus"
+                label: "New Block"
+                fill: root.theme.accent
+                iconColor: root.theme.onAccent
+                onClicked: root.openNewBlock()
             }
         }
     }
@@ -311,9 +264,9 @@ Item {
 
             Rectangle {
                 required property var modelData
-                height: 24
-                width: allDayRow.implicitWidth + 16
-                radius: 12
+                height: 36
+                width: allDayRow.implicitWidth + 26
+                radius: 18
                 color: root.theme.cardTop
                 border.color: root.theme.alpha(modelData.color || root.theme.accent, 0.45)
                 border.width: 1
@@ -325,9 +278,9 @@ Item {
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 6
-                        height: 6
-                        radius: 3
+                        width: 9
+                        height: 9
+                        radius: 4.5
                         color: modelData.color || root.theme.accent
                     }
 
@@ -336,7 +289,7 @@ Item {
                         text: modelData.title || ""
                         color: root.theme.text
                         font.family: root.theme.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: 16
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                         maximumLineCount: 1
@@ -353,9 +306,9 @@ Item {
         anchors.top: allDayStrip.visible ? allDayStrip.bottom : headerBar.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin: 12
-        anchors.bottomMargin: 66
-        anchors.leftMargin: 20
-        anchors.rightMargin: 20
+        anchors.bottomMargin: root.landscape ? 26 : 70
+        anchors.leftMargin: 18
+        anchors.rightMargin: 16
         clip: true
         spacing: 10
         model: root.timelineItems
@@ -363,7 +316,7 @@ Item {
         delegate: Item {
             required property var modelData
             width: timelineList.width
-            height: Math.max(58, cardRect.implicitHeight)
+            height: cardRect.implicitHeight
 
             readonly property bool isBlock: modelData.kind === "block"
             readonly property color itemColor: modelData.color || root.theme.accent
@@ -372,14 +325,14 @@ Item {
                 id: timeCol
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                width: 46
-                spacing: 2
+                width: 56
+                spacing: 3
 
                 Text {
                     text: root.fmtMin(modelData.startMin)
                     color: modelData.done ? root.theme.muted : root.theme.text
-                    font.family: root.theme.monoFamily
-                    font.pixelSize: 12
+                    font.family: root.theme.fontFamily
+                    font.pixelSize: 18
                     font.weight: Font.Medium
                     font.features: ({ "tnum": 1 })
                 }
@@ -387,9 +340,8 @@ Item {
                 Text {
                     text: root.fmtMin(modelData.endMin)
                     color: root.theme.muted
-                    font.family: root.theme.monoFamily
-                    font.pixelSize: 10
-                    opacity: 0.72
+                    font.family: root.theme.fontFamily
+                    font.pixelSize: 15
                     font.features: ({ "tnum": 1 })
                 }
             }
@@ -400,8 +352,8 @@ Item {
                 anchors.leftMargin: 10
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: 2
-                radius: 1
+                width: 4
+                radius: 2
                 color: root.theme.alpha(itemColor, modelData.done ? 0.25 : 0.78)
             }
 
@@ -411,8 +363,8 @@ Item {
                 anchors.leftMargin: 12
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                implicitHeight: Math.max(54, contentCol.implicitHeight + 22)
-                radius: 14
+                implicitHeight: Math.max(68, contentCol.implicitHeight + 28)
+                radius: 18
                 color: isBlock
                     ? (modelData.done ? root.theme.alpha(root.theme.cardBottom, 0.75) : root.theme.cardTop)
                     : root.theme.alpha(itemColor, root.theme.isDark ? 0.11 : 0.10)
@@ -427,16 +379,16 @@ Item {
                     anchors.left: parent.left
                     anchors.right: actionIcon.left
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 10
-                    spacing: 3
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 12
+                    spacing: 4
 
                     Text {
                         width: parent.width
                         text: modelData.title
                         color: root.theme.text
                         font.family: root.theme.fontFamily
-                        font.pixelSize: 14
+                        font.pixelSize: 18
                         font.weight: Font.Medium
                         font.strikeout: modelData.done
                         elide: Text.ElideRight
@@ -450,36 +402,37 @@ Item {
                         text: modelData.subtitle
                         color: root.theme.muted
                         font.family: root.theme.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: 15
                         elide: Text.ElideRight
-                        maximumLineCount: 1
+                        maximumLineCount: 2
+                        wrapMode: Text.Wrap
                     }
                 }
 
                 Item {
                     id: actionIcon
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 24
-                    height: 24
+                    width: 30
+                    height: 30
 
                     Rectangle {
                         visible: isBlock
                         anchors.centerIn: parent
-                        width: 20
-                        height: 20
-                        radius: 10
+                        width: 30
+                        height: 30
+                        radius: 15
                         color: modelData.done ? itemColor : "transparent"
                         border.color: modelData.done ? itemColor : root.theme.muted
-                        border.width: 1.5
+                        border.width: 2
 
                         AmbientIcon {
                             visible: modelData.done
                             anchors.centerIn: parent
                             name: "check"
-                            size: 13
-                            color: root.theme.isDark ? "#0A0A0D" : "#FFFFFF"
+                            size: 20
+                            color: root.theme.onAccent
                         }
                     }
 
@@ -487,7 +440,7 @@ Item {
                         visible: !isBlock
                         anchors.centerIn: parent
                         name: "calendar"
-                        size: 15
+                        size: 26
                         color: itemColor
                         opacity: 0.72
                     }
@@ -505,37 +458,27 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        spacing: 12
+        spacing: 18
         visible: root.timelineItems.length === 0 && root.allDayEvents.length === 0
-        opacity: 0.55
 
-        AmbientIcon {
+        Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            name: "calendar"
-            size: 32
+            text: "На этот день ничего нет"
             color: root.theme.muted
+            font.family: root.theme.fontFamily
+            font.pixelSize: 18
         }
 
-        Rectangle {
+        IconButton {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 40
-            height: 40
-            radius: 20
-            color: root.theme.cardTop
-            border.color: root.theme.cardBorder
-            border.width: 1
-
-            AmbientIcon {
-                anchors.centerIn: parent
-                name: "plus"
-                size: 18
-                color: root.theme.text
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: root.openNewBlock()
-            }
+            implicitWidth: 176
+            implicitHeight: 56
+            icon: "plus"
+            text: "New Block"
+            fontFamily: root.theme.fontFamily
+            fill: root.theme.cardTop
+            iconColor: root.theme.text
+            onClicked: root.openNewBlock()
         }
     }
 
@@ -556,348 +499,229 @@ Item {
         }
     }
 
+    component Field: TextField {
+        id: field
+        height: 56
+        leftPadding: 18
+        rightPadding: 18
+        placeholderTextColor: root.theme.muted
+        color: root.theme.text
+        font.family: root.theme.fontFamily
+        font.pixelSize: 18
+        background: Rectangle {
+            radius: 16
+            color: root.theme.cardBottom
+            border.color: field.activeFocus ? root.theme.accent : root.theme.cardBorder
+            border.width: 1
+        }
+    }
+
+    component TimeStepper: Rectangle {
+        id: stepper
+        property int minutes: 0
+        property string label: ""
+        signal stepped(int delta)
+
+        height: 60
+        radius: 16
+        color: root.theme.cardBottom
+        border.color: root.theme.cardBorder
+        border.width: 1
+
+        IconButton {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "chevron_left"
+            label: stepper.label + " -15"
+            iconColor: root.theme.text
+            onClicked: stepper.stepped(-15)
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: root.fmtMin(stepper.minutes)
+            color: root.theme.text
+            font.family: root.theme.fontFamily
+            font.pixelSize: 21
+            font.weight: Font.Medium
+            font.features: ({ "tnum": 1 })
+        }
+
+        IconButton {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "chevron_right"
+            label: stepper.label + " +15"
+            iconColor: root.theme.text
+            onClicked: stepper.stepped(15)
+        }
+    }
+
     Rectangle {
         id: editorCard
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.editorOpen ? 24 : -420
-        width: Math.min(parent.width - 28, 460)
-        height: editorCol.implicitHeight + 36
-        radius: 22
+        anchors.bottomMargin: root.editorOpen ? 12 : -height - 10
+        width: Math.min(parent.width - 20, 560)
+        height: Math.min(editorCol.implicitHeight + 36, parent.height - 24)
+        radius: 26
         color: root.theme.surfaceElevated
         border.color: root.theme.cardBorder
         border.width: 1
-        visible: root.editorOpen || anchors.bottomMargin > -410
+        visible: root.editorOpen || anchors.bottomMargin > -height
         z: 31
 
         Behavior on anchors.bottomMargin {
             NumberAnimation { duration: 280; easing.type: Easing.OutQuint }
         }
 
-        Column {
-            id: editorCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Flickable {
+            anchors.fill: parent
             anchors.margins: 18
-            spacing: 12
+            contentWidth: width
+            contentHeight: editorCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
-            Item {
+            Column {
+                id: editorCol
                 width: parent.width
-                height: 34
+                spacing: 14
 
-                Row {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-
-                    AmbientIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: root.editId === "" ? "plus" : "edit"
-                        size: 17
-                        color: root.theme.accent
-                    }
+                Item {
+                    width: parent.width
+                    height: 52
 
                     Text {
+                        anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.editId === "" ? "New Block" : "Edit Block"
                         color: root.theme.text
                         font.family: root.theme.fontFamily
-                        font.pixelSize: 14
+                        font.pixelSize: 21
                         font.weight: Font.DemiBold
                     }
-                }
 
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
+                    Row {
+                        anchors.right: parent.right
+                        spacing: 8
 
-                    Rectangle {
-                        visible: root.editId !== ""
-                        width: 32
-                        height: 32
-                        radius: 16
-                        color: root.theme.alpha(root.theme.danger, 0.14)
-
-                        AmbientIcon {
-                            anchors.centerIn: parent
-                            name: "trash"
-                            size: 16
-                            color: root.theme.danger
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
+                        IconButton {
+                            visible: root.editId !== ""
+                            icon: "trash"
+                            label: "Delete"
+                            iconColor: root.theme.danger
                             onClicked: {
                                 app.deleteBlock(root.editId)
                                 root.editorOpen = false
                             }
                         }
-                    }
 
-                    Rectangle {
-                        width: 32
-                        height: 32
-                        radius: 16
-                        color: root.theme.cardBottom
-
-                        AmbientIcon {
-                            anchors.centerIn: parent
-                            name: "close"
-                            size: 16
-                            color: root.theme.muted
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
+                        IconButton {
+                            icon: "close"
+                            label: "Close"
+                            iconColor: root.theme.muted
                             onClicked: root.editorOpen = false
                         }
                     }
                 }
-            }
 
-            TextField {
-                id: titleInput
-                width: parent.width
-                height: 42
-                placeholderText: "Focus block"
-                placeholderTextColor: root.theme.muted
-                color: root.theme.text
-                font.family: root.theme.fontFamily
-                font.pixelSize: 14
-                leftPadding: 14
-                rightPadding: 14
-                background: Rectangle {
-                    radius: 12
-                    color: root.theme.cardBottom
-                    border.color: titleInput.activeFocus ? root.theme.accent : root.theme.cardBorder
-                    border.width: 1
+                Field {
+                    id: titleInput
+                    width: parent.width
+                    placeholderText: "Focus block"
+                    onAccepted: root.saveEditor()
                 }
-                onAccepted: root.saveEditor()
-            }
-
-            Row {
-                width: parent.width
-                spacing: 10
-
-                Rectangle {
-                    width: (parent.width - 10) / 2
-                    height: 42
-                    radius: 12
-                    color: root.theme.cardBottom
-                    border.color: root.theme.cardBorder
-                    border.width: 1
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-
-                        Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 15
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: "transparent"
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: "chevron_left"
-                                size: 15
-                                color: root.theme.muted
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    root.editStartMin = Math.max(0, root.editStartMin - 15)
-                                    if (root.editEndMin <= root.editStartMin)
-                                        root.editEndMin = Math.min(1440, root.editStartMin + 15)
-                                }
-                            }
-                        }
-
-                        Text {
-                            width: parent.width - 60
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: root.fmtMin(root.editStartMin)
-                            color: root.theme.text
-                            font.family: root.theme.monoFamily
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                        }
-
-                        Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 15
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: "transparent"
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: "chevron_right"
-                                size: 15
-                                color: root.theme.muted
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    root.editStartMin = Math.min(1425, root.editStartMin + 15)
-                                    if (root.editEndMin <= root.editStartMin)
-                                        root.editEndMin = Math.min(1440, root.editStartMin + 15)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: (parent.width - 10) / 2
-                    height: 42
-                    radius: 12
-                    color: root.theme.cardBottom
-                    border.color: root.theme.cardBorder
-                    border.width: 1
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-
-                        Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 15
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: "transparent"
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: "chevron_left"
-                                size: 15
-                                color: root.theme.muted
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.editEndMin = Math.max(root.editStartMin + 15, root.editEndMin - 15)
-                            }
-                        }
-
-                        Text {
-                            width: parent.width - 60
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: root.fmtMin(root.editEndMin)
-                            color: root.theme.text
-                            font.family: root.theme.monoFamily
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                        }
-
-                        Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 15
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: "transparent"
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: "chevron_right"
-                                size: 15
-                                color: root.theme.muted
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.editEndMin = Math.min(1440, root.editEndMin + 15)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
-
-                Repeater {
-                    model: root.categoryIds
-
-                    Rectangle {
-                        required property string modelData
-                        readonly property bool selected: root.editCategory === modelData
-                        width: 28
-                        height: 28
-                        radius: 14
-                        color: root.theme.alpha(root.theme.categoryColor(modelData), selected ? 0.28 : 0.10)
-                        border.color: selected ? root.theme.categoryColor(modelData) : "transparent"
-                        border.width: 2
-
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 10
-                            height: 10
-                            radius: 5
-                            color: root.theme.categoryColor(modelData)
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: root.editCategory = modelData
-                        }
-                    }
-                }
-            }
-
-            TextField {
-                id: notesInput
-                width: parent.width
-                height: 38
-                placeholderText: "Notes"
-                placeholderTextColor: root.theme.muted
-                color: root.theme.text
-                font.family: root.theme.fontFamily
-                font.pixelSize: 13
-                leftPadding: 14
-                rightPadding: 14
-                background: Rectangle {
-                    radius: 12
-                    color: root.theme.cardBottom
-                    border.color: notesInput.activeFocus ? root.theme.accent : root.theme.cardBorder
-                    border.width: 1
-                }
-            }
-
-            Rectangle {
-                width: parent.width
-                height: 44
-                radius: 22
-                color: titleInput.text.trim() !== "" ? root.theme.accent : root.theme.cardBottom
-                opacity: titleInput.text.trim() !== "" ? 1.0 : 0.5
 
                 Row {
-                    anchors.centerIn: parent
-                    spacing: 6
+                    width: parent.width
+                    spacing: 10
 
-                    AmbientIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "check"
-                        size: 18
-                        color: titleInput.text.trim() !== ""
-                            ? (root.theme.isDark ? "#0A0A0D" : "#FFFFFF")
-                            : root.theme.muted
+                    TimeStepper {
+                        width: (parent.width - 10) / 2
+                        label: "Start"
+                        minutes: root.editStartMin
+                        onStepped: function(delta) {
+                            root.editStartMin = Math.max(0, Math.min(1425, root.editStartMin + delta))
+                            if (root.editEndMin <= root.editStartMin)
+                                root.editEndMin = Math.min(1440, root.editStartMin + 15)
+                        }
+                    }
+
+                    TimeStepper {
+                        width: (parent.width - 10) / 2
+                        label: "End"
+                        minutes: root.editEndMin
+                        onStepped: function(delta) {
+                            root.editEndMin = Math.max(root.editStartMin + 15, Math.min(1440, root.editEndMin + delta))
+                        }
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: titleInput.text.trim() !== ""
+                Flow {
+                    width: parent.width
+                    spacing: 8
+
+                    Repeater {
+                        model: root.categories
+
+                        IconButton {
+                            id: chip
+                            required property var modelData
+                            readonly property bool selected: root.editCategory === modelData.id
+                            readonly property color tone: root.theme.categoryColor(modelData.id)
+                            implicitWidth: chipRow.implicitWidth + 30
+                            implicitHeight: 44
+                            label: modelData.name
+                            fill: root.theme.alpha(tone, selected ? 0.26 : 0.0)
+                            border.color: selected ? tone : root.theme.cardBorder
+                            border.width: 1
+                            onClicked: root.editCategory = modelData.id
+
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 11
+                                    height: 11
+                                    radius: 5.5
+                                    color: chip.tone
+                                }
+
+                                Text {
+                                    text: chip.modelData.name
+                                    color: root.theme.text
+                                    font.family: root.theme.fontFamily
+                                    font.pixelSize: 16
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Field {
+                    id: notesInput
+                    width: parent.width
+                    placeholderText: "Notes"
+                }
+
+                IconButton {
+                    readonly property bool ready: titleInput.text.trim() !== ""
+                    implicitWidth: parent.width
+                    implicitHeight: 58
+                    enabled: ready
+                    icon: "check"
+                    text: root.editId === "" ? "Add" : "Save"
+                    fontFamily: root.theme.fontFamily
+                    fill: ready ? root.theme.accent : root.theme.cardBottom
+                    iconColor: ready ? root.theme.onAccent : root.theme.muted
                     onClicked: root.saveEditor()
                 }
             }

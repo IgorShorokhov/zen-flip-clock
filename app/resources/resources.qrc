@@ -4,11 +4,12 @@
         <file alias="Main.qml">../qml/Main.qml</file>
         <file alias="Theme.qml">../qml/Theme.qml</file>
         <file alias="components/AmbientIcon.qml">../qml/components/AmbientIcon.qml</file>
-        <file alias="components/CircularProgress.qml">../qml/components/CircularProgress.qml</file>
         <file alias="components/FlipCard.qml">../qml/components/FlipCard.qml</file>
         <file alias="components/FlipClockFace.qml">../qml/components/FlipClockFace.qml</file>
         <file alias="components/GestureHint.qml">../qml/components/GestureHint.qml</file>
+        <file alias="components/IconButton.qml">../qml/components/IconButton.qml</file>
         <file alias="components/SheetDrawer.qml">../qml/components/SheetDrawer.qml</file>
+        <file alias="components/TimerControls.qml">../qml/components/TimerControls.qml</file>
         <file alias="components/ToastBanner.qml">../qml/components/ToastBanner.qml</file>
         <file alias="views/ClockView.qml">../qml/views/ClockView.qml</file>
         <file alias="views/DayView.qml">../qml/views/DayView.qml</file>
@@ -57,7 +58,7 @@
         <file alias="themes.xml">xml/themes.xml</file>
     </qresource>
     <qresource prefix="/fonts">
-        <file alias="BarlowCondensed-Bold.ttf">fonts/BarlowCondensed-Bold.ttf</file>
-        <file alias="BarlowCondensed-SemiBold.ttf">fonts/BarlowCondensed-SemiBold.ttf</file>
+        <file alias="BarlowCondensed-Light.ttf">fonts/BarlowCondensed-Light.ttf</file>
+        <file alias="BarlowCondensed-Medium.ttf">fonts/BarlowCondensed-Medium.ttf</file>
     </qresource>
 </RCC>

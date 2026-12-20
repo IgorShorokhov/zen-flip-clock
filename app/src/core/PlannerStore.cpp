@@ -1195,6 +1195,15 @@ void PlannerStore::populateDemoData(const QDate& date) {
     };
 
     botMsg.actions = {a1, a2};
+
+    ChatMessage editMsg;
+    editMsg.id = makeId();
+    editMsg.role = QStringLiteral("assistant");
+    editMsg.text = QStringLiteral("Перенёс бег на 18:00, потому что семинар закончится позже");
+    editMsg.timestamp = QStringLiteral("12:40");
+    editMsg.model = QStringLiteral("claude");
+    editMsg.appliedState = QStringLiteral("remote");
+    m_chatMessages.prepend(editMsg);
     m_chatMessages.append(botMsg);
 }
 

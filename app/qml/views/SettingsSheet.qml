@@ -7,6 +7,7 @@ Item {
 
     required property var theme
     property bool addCalOpen: false
+    property bool confirmUnpair: false
     property string selectedCalColor: "#8EA4FF"
 
     readonly property var calColors: ["#8EA4FF", "#7EC8B5", "#E5B567", "#D46A6A", "#B392D4", "#82C28F"]
@@ -17,8 +18,15 @@ Item {
         { label: "30/5", work: 30, shortB: 5, longB: 15, rounds: 3 }
     ]
 
-    function syncApiFields() {
-        apiUrlField.text = app.apiBaseUrl || ""
+    function showPlanner() {
+        scroll.contentY = 0
+    }
+
+    function pair() {
+        if (linkField.text.trim() === "")
+            app.pasteLink()
+        else
+            app.pairWithLink(linkField.text)
     }
 
     function commitPomodoro(w, sb, lb, r) {
@@ -30,175 +38,181 @@ Item {
         )
     }
 
-    Component.onCompleted: syncApiFields()
+    Timer {
+        id: unpairTimer
+        interval: 3000
+        onTriggered: root.confirmUnpair = false
+    }
+
+    Connections {
+        target: app
+        function onLinkChanged() {
+            if (app.paired)
+                linkField.text = ""
+        }
+    }
 
     component SectionHeader: Row {
         property string iconName: ""
         property string titleText: ""
-        spacing: 8
-        bottomPadding: 2
+        height: 36
+        spacing: 12
 
         AmbientIcon {
             anchors.verticalCenter: parent.verticalCenter
             name: iconName
-            size: 15
+            size: 24
             color: root.theme.accent
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: titleText
-            color: root.theme.muted
+            color: root.theme.text
             font.family: root.theme.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: 20
             font.weight: Font.DemiBold
-            font.letterSpacing: 1.0
         }
     }
 
-    component ToggleRow: Rectangle {
+    component Panel: Rectangle {
+        width: parent.width
+        radius: 16
+        color: root.theme.cardBottom
+        border.color: root.theme.cardBorder
+        border.width: 1
+    }
+
+    component BodyText: Text {
+        color: root.theme.text
+        font.family: root.theme.fontFamily
+        font.pixelSize: 17
+    }
+
+    component Switch: Rectangle {
+        property bool on: false
+        width: 54
+        height: 32
+        radius: 16
+        color: on ? root.theme.accent : root.theme.track
+
+        Behavior on color {
+            ColorAnimation { duration: 160 }
+        }
+
+        Rectangle {
+            y: 4
+            x: parent.on ? 26 : 4
+            width: 24
+            height: 24
+            radius: 12
+            color: parent.on ? root.theme.onAccent : root.theme.text
+
+            Behavior on x {
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+            }
+        }
+    }
+
+    component ToggleRow: Panel {
+        id: toggleRow
         property string labelText: ""
         property bool checked: false
         signal toggled()
 
-        width: parent.width
-        height: 44
-        radius: 12
-        color: root.theme.cardBottom
-        border.color: root.theme.cardBorder
-        border.width: 1
+        height: 58
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: labelText
+        Accessible.checked: checked
 
-        Text {
+        BodyText {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 18
             anchors.verticalCenter: parent.verticalCenter
-            text: labelText
-            color: root.theme.text
-            font.family: root.theme.fontFamily
-            font.pixelSize: 13
-            font.weight: Font.Medium
+            text: toggleRow.labelText
         }
 
-        Rectangle {
+        Switch {
             anchors.right: parent.right
-            anchors.rightMargin: 12
+            anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
-            width: 42
-            height: 24
-            radius: 12
-            color: checked ? root.theme.accent : root.theme.cardTop
-            border.color: checked ? root.theme.accent : root.theme.cardBorder
-            border.width: 1
-
-            Behavior on color {
-                ColorAnimation { duration: 160 }
-            }
-
-            Rectangle {
-                y: 3
-                x: checked ? 21 : 3
-                width: 18
-                height: 18
-                radius: 9
-                color: checked ? (root.theme.isDark ? "#0A0A0D" : "#FFFFFF") : root.theme.muted
-
-                Behavior on x {
-                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-                }
-            }
+            on: toggleRow.checked
         }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: toggled()
+            onClicked: toggleRow.toggled()
         }
     }
 
-    component StepperRow: Rectangle {
+    component StepperRow: Panel {
+        id: stepperRow
         property string labelText: ""
         property int value: 25
         signal stepped(int delta)
 
-        width: parent.width
-        height: 42
-        radius: 12
-        color: root.theme.cardBottom
-        border.color: root.theme.cardBorder
-        border.width: 1
+        height: 60
 
-        Text {
+        BodyText {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 18
             anchors.verticalCenter: parent.verticalCenter
-            text: labelText
-            color: root.theme.text
-            font.family: root.theme.fontFamily
-            font.pixelSize: 13
-            font.weight: Font.Medium
+            text: stepperRow.labelText
         }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
 
-            Rectangle {
-                width: 28
-                height: 28
-                radius: 14
-                color: root.theme.cardTop
-                border.color: root.theme.cardBorder
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "-"
-                    color: root.theme.text
-                    font.pixelSize: 15
-                    font.weight: Font.Medium
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: stepped(-1)
-                }
+            IconButton {
+                icon: "chevron_left"
+                label: stepperRow.labelText + " -"
+                iconColor: root.theme.text
+                onClicked: stepperRow.stepped(-1)
             }
 
-            Text {
-                width: 32
+            BodyText {
+                width: 42
                 anchors.verticalCenter: parent.verticalCenter
                 horizontalAlignment: Text.AlignHCenter
-                text: String(value)
-                color: root.theme.text
-                font.family: root.theme.monoFamily
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
+                text: String(stepperRow.value)
+                font.pixelSize: 20
+                font.weight: Font.Medium
                 font.features: ({ "tnum": 1 })
             }
 
-            Rectangle {
-                width: 28
-                height: 28
-                radius: 14
-                color: root.theme.cardTop
-                border.color: root.theme.cardBorder
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "+"
-                    color: root.theme.text
-                    font.pixelSize: 15
-                    font.weight: Font.Medium
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: stepped(1)
-                }
+            IconButton {
+                icon: "chevron_right"
+                label: stepperRow.labelText + " +"
+                iconColor: root.theme.text
+                onClicked: stepperRow.stepped(1)
             }
         }
+    }
+
+    component Field: TextField {
+        id: field
+        height: 56
+        leftPadding: 18
+        rightPadding: 18
+        placeholderTextColor: root.theme.muted
+        color: root.theme.text
+        font.family: root.theme.fontFamily
+        font.pixelSize: 17
+        background: Rectangle {
+            radius: 16
+            color: root.theme.cardTop
+            border.color: field.activeFocus ? root.theme.accent : root.theme.cardBorder
+            border.width: 1
+        }
+    }
+
+    component PillButton: IconButton {
+        implicitHeight: 54
+        fontFamily: root.theme.fontFamily
+        fill: root.theme.track
+        iconColor: root.theme.text
     }
 
     Flickable {
@@ -216,8 +230,136 @@ Item {
             anchors.top: parent.top
             anchors.leftMargin: 20
             anchors.rightMargin: 20
-            anchors.topMargin: 8
-            spacing: 18
+            anchors.topMargin: 4
+            spacing: 26
+
+            Column {
+                width: parent.width
+                spacing: 10
+
+                SectionHeader {
+                    iconName: "spark"
+                    titleText: "Planner"
+                }
+
+                Panel {
+                    visible: app.paired
+                    height: accountCol.implicitHeight + 34
+
+                    Column {
+                        id: accountCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 17
+                        spacing: 8
+
+                        BodyText {
+                            width: parent.width
+                            text: app.accountName !== "" ? app.accountName : app.serverHost
+                            font.pixelSize: 20
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 10
+
+                            Rectangle {
+                                y: 7
+                                width: 11
+                                height: 11
+                                radius: 5.5
+                                color: {
+                                    if (app.syncState === "ok" || app.syncState === "syncing")
+                                        return root.theme.success
+                                    return app.syncState === "revoked" ? root.theme.danger : root.theme.warning
+                                }
+                            }
+
+                            BodyText {
+                                width: parent.width - 21
+                                wrapMode: Text.Wrap
+                                color: root.theme.muted
+                                text: {
+                                    if (app.syncMessage !== "")
+                                        return app.syncMessage
+                                    return app.syncState === "syncing" ? "Обмен с сервером" : "План на сервере и на телефоне совпадает"
+                                }
+                            }
+                        }
+
+                        Row {
+                            topPadding: 8
+                            spacing: 10
+
+                            PillButton {
+                                visible: app.syncState === "offline"
+                                implicitWidth: 150
+                                text: "Повторить"
+                                onClicked: app.syncPlanNow()
+                            }
+
+                            PillButton {
+                                implicitWidth: root.confirmUnpair ? 210 : 140
+                                text: root.confirmUnpair ? "Точно отвязать?" : "Отвязать"
+                                iconColor: root.theme.danger
+                                onClicked: {
+                                    root.confirmUnpair = !root.confirmUnpair
+                                    if (root.confirmUnpair)
+                                        unpairTimer.restart()
+                                    else
+                                        app.unpair()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BodyText {
+                    visible: !app.paired
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: root.theme.muted
+                    lineHeight: 1.2
+                    text: "Вставьте ссылку, которую вам прислали. План будет храниться и на телефоне, и на сервере."
+                }
+
+                Field {
+                    id: linkField
+                    visible: !app.paired || app.syncState === "revoked"
+                    width: parent.width
+                    placeholderText: "https://…/link#…"
+                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                    enabled: !app.pairing
+                    onAccepted: root.pair()
+                }
+
+                BodyText {
+                    visible: linkField.visible && app.pairError !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: root.theme.danger
+                    text: app.pairError
+                }
+
+                PillButton {
+                    visible: linkField.visible
+                    implicitWidth: parent.width
+                    implicitHeight: 58
+                    enabled: !app.pairing
+                    fill: root.theme.accent
+                    iconColor: root.theme.onAccent
+                    opacity: app.pairing ? 0.6 : 1.0
+                    text: {
+                        if (app.pairing)
+                            return "Подключаю"
+                        return linkField.text.trim() === "" ? "Вставить ссылку из буфера" : "Подключить"
+                    }
+                    onClicked: root.pair()
+                }
+            }
 
             Column {
                 width: parent.width
@@ -225,12 +367,12 @@ Item {
 
                 SectionHeader {
                     iconName: "palette"
-                    titleText: "THEME"
+                    titleText: "Theme"
                 }
 
                 Grid {
                     width: parent.width
-                    columns: 4
+                    columns: col.width > 480 ? 4 : 2
                     spacing: 10
 
                     Repeater {
@@ -239,61 +381,53 @@ Item {
                         Rectangle {
                             required property var modelData
                             readonly property bool active: app.themeId === modelData.id
-                            width: Math.floor((col.width - 30) / 4)
-                            height: 76
-                            radius: 14
+                            width: Math.floor((col.width - 10 * (parent.columns - 1)) / parent.columns)
+                            height: 84
+                            radius: 18
                             color: modelData.bg || "#000000"
                             border.color: active ? (modelData.accent || root.theme.accent) : (modelData.cardBorder || "#23232A")
                             border.width: active ? 2 : 1
 
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 34
-                                    height: 36
-                                    radius: 7
-                                    color: modelData.cardTop || "#141418"
-                                    border.color: modelData.cardBorder || "#23232A"
-                                    border.width: 1
-                                    clip: true
-
-                                    Rectangle {
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        height: parent.height / 2
-                                        color: modelData.cardBottom || "#0B0B0E"
-                                    }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "9"
-                                        color: modelData.text || "#EAEAE8"
-                                        font.family: root.theme.digitFontFamily
-                                        font.pixelSize: 25
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Rectangle {
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        height: 1
-                                        color: modelData.bg || "#000000"
-                                    }
-                                }
+                            Rectangle {
+                                id: sample
+                                anchors.left: parent.left
+                                anchors.leftMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 50
+                                height: 54
+                                radius: 10
+                                color: modelData.cardTop || "#141418"
 
                                 Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.name || modelData.id
-                                    color: modelData.muted || "#787882"
-                                    font.family: root.theme.fontFamily
-                                    font.pixelSize: 10
-                                    font.weight: active ? Font.DemiBold : Font.Medium
+                                    anchors.centerIn: parent
+                                    text: "9"
+                                    color: modelData.text || "#EAEAE8"
+                                    font.family: root.theme.digitFontFamily
+                                    font.pixelSize: 44
+                                    font.weight: Font.Light
                                 }
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    height: 1
+                                    color: modelData.bg || "#000000"
+                                }
+                            }
+
+                            Text {
+                                anchors.left: sample.right
+                                anchors.leftMargin: 14
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.name || modelData.id
+                                color: modelData.text || "#EAEAE8"
+                                font.family: root.theme.fontFamily
+                                font.pixelSize: 16
+                                font.weight: active ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
                             }
 
                             MouseArea {
@@ -307,11 +441,11 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: 8
+                spacing: 10
 
                 SectionHeader {
                     iconName: "clock"
-                    titleText: "CLOCK"
+                    titleText: "Clock"
                 }
 
                 ToggleRow {
@@ -350,30 +484,25 @@ Item {
                     onToggled: app.keepScreenOn = !app.keepScreenOn
                 }
 
-                Rectangle {
-                    width: parent.width
-                    height: 50
-                    radius: 12
-                    color: root.theme.cardBottom
-                    border.color: root.theme.cardBorder
-                    border.width: 1
+                Panel {
+                    height: 62
 
                     Row {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 10
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        spacing: 12
 
                         AmbientIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: "moon"
-                            size: 16
+                            size: 26
                             color: root.theme.muted
                         }
 
                         Slider {
                             id: dimSlider
-                            width: parent.width - 52
+                            width: parent.width - 76
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0.0
                             to: 0.7
@@ -384,16 +513,16 @@ Item {
                                 x: dimSlider.leftPadding
                                 y: dimSlider.topPadding + dimSlider.availableHeight / 2 - height / 2
                                 implicitWidth: 160
-                                implicitHeight: 4
+                                implicitHeight: 6
                                 width: dimSlider.availableWidth
                                 height: implicitHeight
-                                radius: 2
-                                color: root.theme.cardTop
+                                radius: 3
+                                color: root.theme.track
 
                                 Rectangle {
                                     width: dimSlider.visualPosition * parent.width
                                     height: parent.height
-                                    radius: 2
+                                    radius: 3
                                     color: root.theme.accent
                                 }
                             }
@@ -401,9 +530,9 @@ Item {
                             handle: Rectangle {
                                 x: dimSlider.leftPadding + dimSlider.visualPosition * (dimSlider.availableWidth - width)
                                 y: dimSlider.topPadding + dimSlider.availableHeight / 2 - height / 2
-                                width: 18
-                                height: 18
-                                radius: 9
+                                width: 28
+                                height: 28
+                                radius: 14
                                 color: root.theme.text
                                 border.color: root.theme.accent
                                 border.width: 2
@@ -413,7 +542,7 @@ Item {
                         AmbientIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: "sun"
-                            size: 16
+                            size: 26
                             color: root.theme.muted
                         }
                     }
@@ -422,11 +551,11 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: 8
+                spacing: 10
 
                 SectionHeader {
                     iconName: "sound_on"
-                    titleText: "AUDIO"
+                    titleText: "Audio"
                 }
 
                 ToggleRow {
@@ -444,83 +573,29 @@ Item {
                 Row {
                     spacing: 10
 
-                    Rectangle {
-                        height: 36
-                        width: 78
-                        radius: 18
-                        color: root.theme.cardBottom
-                        border.color: root.theme.cardBorder
-                        border.width: 1
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            AmbientIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: "play"
-                                size: 13
-                                color: root.theme.accent
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Flip"
-                                color: root.theme.text
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 12
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: app.playFlipSound()
-                        }
+                    PillButton {
+                        implicitWidth: 112
+                        icon: "play"
+                        text: "Flip"
+                        onClicked: app.playFlipSound()
                     }
 
-                    Rectangle {
-                        height: 36
-                        width: 86
-                        radius: 18
-                        color: root.theme.cardBottom
-                        border.color: root.theme.cardBorder
-                        border.width: 1
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            AmbientIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: "bell"
-                                size: 13
-                                color: root.theme.accent
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Chime"
-                                color: root.theme.text
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 12
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: app.playChime()
-                        }
+                    PillButton {
+                        implicitWidth: 128
+                        icon: "bell"
+                        text: "Chime"
+                        onClicked: app.playChime()
                     }
                 }
             }
 
             Column {
                 width: parent.width
-                spacing: 8
+                spacing: 10
 
                 SectionHeader {
                     iconName: "pomodoro"
-                    titleText: "POMODORO"
+                    titleText: "Pomodoro"
                 }
 
                 Row {
@@ -535,8 +610,8 @@ Item {
                             readonly property bool active: app.pomodoroWorkMin === modelData.work
                                 && app.pomodoroShortBreakMin === modelData.shortB
                             width: Math.floor((col.width - 24) / 4)
-                            height: 34
-                            radius: 17
+                            height: 50
+                            radius: 25
                             color: active ? root.theme.alpha(root.theme.accent, 0.22) : root.theme.cardBottom
                             border.color: active ? root.theme.accent : root.theme.cardBorder
                             border.width: 1
@@ -545,8 +620,8 @@ Item {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 color: active ? root.theme.accent : root.theme.text
-                                font.family: root.theme.monoFamily
-                                font.pixelSize: 11
+                                font.family: root.theme.fontFamily
+                                font.pixelSize: 17
                                 font.weight: Font.DemiBold
                             }
 
@@ -597,185 +672,93 @@ Item {
 
                 Item {
                     width: parent.width
-                    height: 28
+                    height: 52
 
                     SectionHeader {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         iconName: "calendar"
-                        titleText: "ICS CALENDARS"
+                        titleText: "Calendars"
                     }
 
                     Row {
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: 4
 
-                        Rectangle {
-                            width: 28
-                            height: 28
-                            radius: 14
-                            color: root.theme.cardBottom
-                            border.color: root.theme.cardBorder
-                            border.width: 1
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: "sync"
-                                size: 14
-                                color: app.syncingCalendars ? root.theme.accent : root.theme.muted
-
-                                RotationAnimation on rotation {
-                                    from: 0
-                                    to: 360
-                                    duration: 950
-                                    loops: Animation.Infinite
-                                    running: app.syncingCalendars
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: app.syncCalendars()
-                            }
+                        IconButton {
+                            visible: app.calendars && app.calendars.length > 0
+                            icon: "sync"
+                            label: "Sync calendars"
+                            iconColor: app.syncingCalendars ? root.theme.accent : root.theme.muted
+                            onClicked: app.syncCalendars()
                         }
 
-                        Rectangle {
-                            width: 28
-                            height: 28
-                            radius: 14
-                            color: root.addCalOpen ? root.theme.alpha(root.theme.accent, 0.22) : root.theme.cardBottom
-                            border.color: root.addCalOpen ? root.theme.accent : root.theme.cardBorder
-                            border.width: 1
-
-                            AmbientIcon {
-                                anchors.centerIn: parent
-                                name: root.addCalOpen ? "close" : "plus"
-                                size: 14
-                                color: root.addCalOpen ? root.theme.accent : root.theme.text
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.addCalOpen = !root.addCalOpen
-                            }
+                        IconButton {
+                            icon: root.addCalOpen ? "close" : "plus"
+                            label: "Add calendar"
+                            iconColor: root.theme.text
+                            onClicked: root.addCalOpen = !root.addCalOpen
                         }
                     }
                 }
 
-                Rectangle {
+                Column {
                     visible: root.addCalOpen
                     width: parent.width
-                    height: addCalCol.implicitHeight + 24
-                    radius: 14
-                    color: root.theme.cardBottom
-                    border.color: root.theme.cardBorder
-                    border.width: 1
+                    spacing: 10
 
-                    Column {
-                        id: addCalCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
+                    Field {
+                        id: calNameInput
+                        width: parent.width
+                        placeholderText: "Name"
+                    }
 
-                        TextField {
-                            id: calNameInput
-                            width: parent.width
-                            height: 36
-                            placeholderText: "Name"
-                            placeholderTextColor: root.theme.muted
-                            color: root.theme.text
-                            font.family: root.theme.fontFamily
-                            font.pixelSize: 13
-                            leftPadding: 12
-                            background: Rectangle {
-                                radius: 10
-                                color: root.theme.cardTop
-                                border.color: root.theme.cardBorder
-                                border.width: 1
-                            }
-                        }
+                    Field {
+                        id: calUrlInput
+                        width: parent.width
+                        placeholderText: "https://…/calendar.ics"
+                        inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                    }
 
-                        TextField {
-                            id: calUrlInput
-                            width: parent.width
-                            height: 36
-                            placeholderText: "https://.../calendar.ics"
-                            placeholderTextColor: root.theme.muted
-                            color: root.theme.text
-                            font.family: root.theme.monoFamily
-                            font.pixelSize: 12
-                            leftPadding: 12
-                            background: Rectangle {
-                                radius: 10
-                                color: root.theme.cardTop
-                                border.color: root.theme.cardBorder
-                                border.width: 1
-                            }
-                        }
+                    Row {
+                        Repeater {
+                            model: root.calColors
 
-                        Item {
-                            width: parent.width
-                            height: 30
+                            Item {
+                                required property string modelData
+                                width: 48
+                                height: 48
 
-                            Row {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 8
-
-                                Repeater {
-                                    model: root.calColors
-
-                                    Rectangle {
-                                        required property string modelData
-                                        width: 24
-                                        height: 24
-                                        radius: 12
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: modelData
-                                        border.color: root.selectedCalColor === modelData ? root.theme.text : "transparent"
-                                        border.width: 2
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: root.selectedCalColor = modelData
-                                        }
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 42
-                                height: 30
-                                radius: 15
-                                color: (calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== "")
-                                    ? root.theme.accent
-                                    : root.theme.cardTop
-
-                                AmbientIcon {
+                                Rectangle {
                                     anchors.centerIn: parent
-                                    name: "check"
-                                    size: 15
-                                    color: (calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== "")
-                                        ? (root.theme.isDark ? "#0A0A0D" : "#FFFFFF")
-                                        : root.theme.muted
+                                    width: 34
+                                    height: 34
+                                    radius: 17
+                                    color: parent.modelData
+                                    border.color: root.selectedCalColor === parent.modelData ? root.theme.text : "transparent"
+                                    border.width: 3
                                 }
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== ""
-                                    onClicked: {
-                                        app.addCalendar(calNameInput.text.trim(), calUrlInput.text.trim(), root.selectedCalColor)
-                                        calNameInput.text = ""
-                                        calUrlInput.text = ""
-                                        root.addCalOpen = false
-                                    }
+                                    onClicked: root.selectedCalColor = parent.modelData
                                 }
                             }
+                        }
+                    }
+
+                    PillButton {
+                        readonly property bool ready: calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== ""
+                        implicitWidth: parent.width
+                        enabled: ready
+                        text: "Add calendar"
+                        fill: ready ? root.theme.accent : root.theme.cardBottom
+                        iconColor: ready ? root.theme.onAccent : root.theme.muted
+                        onClicked: {
+                            app.addCalendar(calNameInput.text.trim(), calUrlInput.text.trim(), root.selectedCalColor)
+                            calNameInput.text = ""
+                            calUrlInput.text = ""
+                            root.addCalOpen = false
                         }
                     }
                 }
@@ -783,50 +766,49 @@ Item {
                 Repeater {
                     model: app.calendars
 
-                    Rectangle {
+                    Panel {
+                        id: calRow
                         required property var modelData
                         width: col.width
-                        height: 48
-                        radius: 12
-                        color: root.theme.cardBottom
+                        height: Math.max(68, calText.implicitHeight + 24)
                         border.color: modelData.lastError ? root.theme.alpha(root.theme.danger, 0.45) : root.theme.cardBorder
-                        border.width: 1
 
                         Rectangle {
                             id: calDot
                             anchors.left: parent.left
-                            anchors.leftMargin: 12
+                            anchors.leftMargin: 18
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 10
-                            height: 10
-                            radius: 5
-                            color: modelData.color || root.theme.accent
-                            opacity: modelData.enabled ? 1.0 : 0.35
+                            width: 14
+                            height: 14
+                            radius: 7
+                            color: calRow.modelData.color || root.theme.accent
+                            opacity: calRow.modelData.enabled ? 1.0 : 0.35
                         }
 
                         Column {
+                            id: calText
                             anchors.left: calDot.right
                             anchors.right: calActions.left
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 10
+                            anchors.leftMargin: 14
                             anchors.rightMargin: 8
+                            spacing: 2
 
-                            Text {
+                            BodyText {
                                 width: parent.width
-                                text: modelData.name || "Calendar"
-                                color: modelData.enabled ? root.theme.text : root.theme.muted
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
+                                text: calRow.modelData.name || "Calendar"
+                                color: calRow.modelData.enabled ? root.theme.text : root.theme.muted
+                                font.pixelSize: 18
                                 elide: Text.ElideRight
                             }
 
-                            Text {
+                            BodyText {
                                 width: parent.width
-                                text: modelData.lastError ? modelData.lastError : ((modelData.eventCount || 0) + " events")
-                                color: modelData.lastError ? root.theme.danger : root.theme.muted
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 10
+                                text: calRow.modelData.lastError ? calRow.modelData.lastError : ((calRow.modelData.eventCount || 0) + " events")
+                                color: calRow.modelData.lastError ? root.theme.danger : root.theme.muted
+                                font.pixelSize: 15
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
                                 elide: Text.ElideRight
                             }
                         }
@@ -834,215 +816,27 @@ Item {
                         Row {
                             id: calActions
                             anchors.right: parent.right
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: 4
 
-                            Rectangle {
-                                width: 32
-                                height: 22
-                                radius: 11
-                                color: modelData.enabled ? root.theme.accent : root.theme.cardTop
-
-                                Rectangle {
-                                    y: 3
-                                    x: modelData.enabled ? 14 : 3
-                                    width: 16
-                                    height: 16
-                                    radius: 8
-                                    color: modelData.enabled ? (root.theme.isDark ? "#0A0A0D" : "#FFFFFF") : root.theme.muted
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: app.toggleCalendar(modelData.id)
-                                }
-                            }
-
-                            Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 14
-                                color: "transparent"
-
-                                AmbientIcon {
-                                    anchors.centerIn: parent
-                                    name: "trash"
-                                    size: 14
-                                    color: root.theme.muted
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: app.removeCalendar(modelData.id)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 8
-
-                SectionHeader {
-                    iconName: "key"
-                    titleText: "PLANNER API"
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: apiCol.implicitHeight + 24
-                    radius: 14
-                    color: root.theme.cardBottom
-                    border.color: root.theme.cardBorder
-                    border.width: 1
-
-                    Column {
-                        id: apiCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
-
-                        TextField {
-                            id: apiUrlField
-                            width: parent.width
-                            height: 38
-                            placeholderText: "https://..."
-                            placeholderTextColor: root.theme.muted
-                            color: root.theme.text
-                            font.family: root.theme.monoFamily
-                            font.pixelSize: 12
-                            leftPadding: 12
-                            background: Rectangle {
-                                radius: 10
-                                color: root.theme.cardTop
-                                border.color: apiUrlField.activeFocus ? root.theme.accent : root.theme.cardBorder
-                                border.width: 1
-                            }
-                        }
-
-                        TextField {
-                            id: apiKeyField
-                            width: parent.width
-                            height: 38
-                            echoMode: TextInput.Password
-                            placeholderText: app.hasApiKey ? app.apiKeyMasked : "API Key"
-                            placeholderTextColor: root.theme.muted
-                            color: root.theme.text
-                            font.family: root.theme.monoFamily
-                            font.pixelSize: 12
-                            leftPadding: 12
-                            background: Rectangle {
-                                radius: 10
-                                color: root.theme.cardTop
-                                border.color: apiKeyField.activeFocus ? root.theme.accent : root.theme.cardBorder
-                                border.width: 1
-                            }
-                        }
-
-                        Row {
-                            width: parent.width
-                            spacing: 8
-
-                            Rectangle {
-                                height: 34
-                                width: 72
-                                radius: 17
-                                color: root.theme.accent
-
-                                AmbientIcon {
-                                    anchors.centerIn: parent
-                                    name: "check"
-                                    size: 16
-                                    color: root.theme.isDark ? "#0A0A0D" : "#FFFFFF"
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        app.setApiConfig(apiUrlField.text.trim(), apiKeyField.text.trim())
-                                        apiKeyField.text = ""
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                height: 34
-                                width: 64
-                                radius: 17
-                                color: root.theme.cardTop
-                                border.color: root.theme.cardBorder
-                                border.width: 1
-
-                                AmbientIcon {
-                                    anchors.centerIn: parent
-                                    name: "sync"
-                                    size: 15
-                                    color: app.connectionStatus === "checking" ? root.theme.accent : root.theme.text
-
-                                    RotationAnimation on rotation {
-                                        from: 0
-                                        to: 360
-                                        duration: 900
-                                        loops: Animation.Infinite
-                                        running: app.connectionStatus === "checking"
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: app.testApiConnection()
-                                }
-                            }
-
-                            Rectangle {
-                                visible: app.hasApiKey
-                                height: 34
-                                width: 42
-                                radius: 17
-                                color: root.theme.alpha(root.theme.danger, 0.14)
-
-                                AmbientIcon {
-                                    anchors.centerIn: parent
-                                    name: "trash"
-                                    size: 15
-                                    color: root.theme.danger
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: app.clearApiKey()
-                                }
-                            }
-
-                            Row {
-                                visible: app.connectionStatus !== ""
+                            Switch {
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 6
+                                on: calRow.modelData.enabled
 
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 8
-                                    height: 8
-                                    radius: 4
-                                    color: app.connectionStatus === "ok"
-                                        ? root.theme.success
-                                        : (app.connectionStatus === "error" ? root.theme.danger : root.theme.accent)
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -8
+                                    onClicked: app.toggleCalendar(calRow.modelData.id)
                                 }
+                            }
 
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: app.connectionMessage !== "" ? app.connectionMessage : app.connectionStatus
-                                    color: root.theme.muted
-                                    font.family: root.theme.fontFamily
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                    width: 110
-                                }
+                            IconButton {
+                                icon: "trash"
+                                label: "Delete"
+                                iconSize: 24
+                                iconColor: root.theme.muted
+                                onClicked: app.removeCalendar(calRow.modelData.id)
                             }
                         }
                     }

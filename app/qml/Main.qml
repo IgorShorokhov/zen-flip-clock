@@ -33,7 +33,6 @@ ApplicationWindow {
     function openSettings() {
         clockView.closePopups()
         dayView.closePopups()
-        settingsSheet.syncApiFields()
         settingsDrawer.open()
     }
 
@@ -201,7 +200,10 @@ ApplicationWindow {
             PlannerChatView {
                 id: plannerView
                 theme: appTheme
-                onSettingsRequested: win.openSettings()
+                onSettingsRequested: {
+                    settingsSheet.showPlanner()
+                    win.openSettings()
+                }
             }
         }
 
@@ -230,11 +232,18 @@ ApplicationWindow {
             id: navHint
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 12
+            anchors.bottomMargin: showHandle ? 8 : 3
             z: 38
+            showHandle: win.height >= win.width
             count: pager.count
             currentIndex: pager.currentIndex
-            hudVisible: win.hudVisible || pager.currentIndex !== 1
+            hudVisible: {
+                if (dayView.editorOpen)
+                    return false
+                if (pager.currentIndex === 1)
+                    return win.hudVisible
+                return pager.currentIndex !== 2 || pomodoroView.controlsVisible
+            }
             activeColor: appTheme.text
             inactiveColor: appTheme.muted
             onPageSelected: function(idx) {
@@ -269,13 +278,89 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            id: linkPrompt
+            anchors.fill: parent
+            z: 70
+            visible: app.pendingLinkHost !== ""
+            color: appTheme.backdrop
+
+            MouseArea {
+                anchors.fill: parent
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 32, 460)
+                height: promptCol.implicitHeight + 48
+                radius: 26
+                color: appTheme.surfaceElevated
+                border.color: appTheme.cardBorder
+                border.width: 1
+
+                Column {
+                    id: promptCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 24
+                    spacing: 16
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Подключить планировщик?"
+                        color: appTheme.text
+                        font.family: appTheme.fontFamily
+                        font.pixelSize: 22
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.25
+                        text: "План и задачи с этого телефона отправятся на сервер " + app.pendingLinkHost + "."
+                        color: appTheme.muted
+                        font.family: appTheme.fontFamily
+                        font.pixelSize: 17
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 12
+
+                        IconButton {
+                            implicitWidth: (parent.width - 12) / 2
+                            implicitHeight: 56
+                            text: "Отмена"
+                            fontFamily: appTheme.fontFamily
+                            fill: appTheme.cardBottom
+                            iconColor: appTheme.text
+                            onClicked: app.dismissPendingLink()
+                        }
+
+                        IconButton {
+                            implicitWidth: (parent.width - 12) / 2
+                            implicitHeight: 56
+                            text: "Подключить"
+                            fontFamily: appTheme.fontFamily
+                            fill: appTheme.accent
+                            iconColor: appTheme.onAccent
+                            onClicked: app.confirmPendingLink()
+                        }
+                    }
+                }
+            }
+        }
+
         ToastBanner {
             id: toast
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.topMargin: 22
             z: 80
-            bgColor: appTheme.pillBg
+            bgColor: appTheme.surfaceElevated
             borderColor: appTheme.pillBorder
             textColor: appTheme.text
             accentColor: appTheme.accent
