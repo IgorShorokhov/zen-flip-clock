@@ -5,7 +5,7 @@ import re
 from datetime import date as dt_date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from .config import (
     MAX_ACTIONS,
@@ -17,12 +17,13 @@ from .config import (
     MAX_MESSAGE_CHARS,
     MAX_TASKS,
 )
+from .categories import clean_category as _clean_category
 from .security import sanitize_text
 
-VALID_CATEGORIES = frozenset({"deep", "study", "sport", "routine", "break", "other"})
 VALID_ACTION_TYPES = frozenset(
     {"add_block", "update_block", "delete_block", "add_task", "toggle_task", "delete_task"}
 )
+Category = Literal["deep", "study", "meeting", "sport", "health", "routine", "rest", "other"]
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TZ_RE = re.compile(r"^[A-Za-z0-9_./+-]{1,64}$")
 
@@ -38,21 +39,26 @@ class ContextBlock(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default="", max_length=80)
     title: str = Field(default="", max_length=160)
-    start_min: int = Field(default=0, ge=0, le=1439)
-    end_min: int = Field(default=60, ge=1, le=1440)
+    start_min: int = Field(default=0, ge=0, le=1439, validation_alias=AliasChoices("start_min", "startMin"))
+    end_min: int = Field(default=60, ge=1, le=1440, validation_alias=AliasChoices("end_min", "endMin"))
     category: str = Field(default="other", max_length=24)
     done: bool = False
     notes: str = Field(default="", max_length=500)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def cap_notes(cls, v: Any) -> Any:
+        return v[:500] if isinstance(v, str) else v
 
 
 class ContextEvent(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default="", max_length=80)
     title: str = Field(default="", max_length=160)
-    start_min: int = Field(default=0, ge=0, le=1439)
-    end_min: int = Field(default=60, ge=0, le=1440)
-    all_day: bool = False
-    calendar_name: str = Field(default="", max_length=80)
+    start_min: int = Field(default=0, ge=0, le=1439, validation_alias=AliasChoices("start_min", "startMin"))
+    end_min: int = Field(default=60, ge=0, le=1440, validation_alias=AliasChoices("end_min", "endMin"))
+    all_day: bool = Field(default=False, validation_alias=AliasChoices("all_day", "allDay"))
+    calendar_name: str = Field(default="", max_length=80, validation_alias=AliasChoices("calendar_name", "calendarName"))
     location: str = Field(default="", max_length=120)
 
 
@@ -62,8 +68,13 @@ class ContextTask(BaseModel):
     title: str = Field(default="", max_length=200)
     done: bool = False
     priority: int = Field(default=2, ge=1, le=3)
-    due_date: str = Field(default="", max_length=16)
-    est_min: int = Field(default=30, ge=0, le=480)
+    due_date: str = Field(default="", max_length=32, validation_alias=AliasChoices("due_date", "dueDate"))
+    est_min: int = Field(default=30, ge=0, le=480, validation_alias=AliasChoices("est_min", "estMin"))
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def cap_priority(cls, v: Any) -> Any:
+        return min(3, v) if isinstance(v, int) else v
 
 
 class PlanContext(BaseModel):
@@ -94,6 +105,7 @@ class PlanRequest(BaseModel):
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     context: PlanContext = Field(default_factory=PlanContext)
     history: list[HistoryMessage] = Field(default_factory=list, max_length=MAX_HISTORY_ITEMS)
+    _upcoming: list[dict[str, Any]] = PrivateAttr(default_factory=list)
 
     @field_validator("message")
     @classmethod
@@ -127,10 +139,11 @@ class PlanRequest(BaseModel):
 class AddBlockAction(BaseModel):
     model_config = ConfigDict(extra="ignore")
     type: Literal["add_block"]
+    date: str | None = None
     title: str = Field(min_length=1, max_length=120)
     start_min: int = Field(ge=0, le=1439)
     end_min: int = Field(ge=1, le=1440)
-    category: Literal["deep", "study", "sport", "routine", "break", "other"] = "other"
+    category: Category = "other"
     notes: str = Field(default="", max_length=500)
 
 
@@ -138,10 +151,11 @@ class UpdateBlockAction(BaseModel):
     model_config = ConfigDict(extra="ignore")
     type: Literal["update_block"]
     id: str = Field(min_length=1, max_length=80)
+    date: str | None = None
     title: str | None = Field(default=None, min_length=1, max_length=120)
     start_min: int | None = Field(default=None, ge=0, le=1439)
     end_min: int | None = Field(default=None, ge=1, le=1440)
-    category: Literal["deep", "study", "sport", "routine", "break", "other"] | None = None
+    category: Category | None = None
     done: bool | None = None
     notes: str | None = Field(default=None, max_length=500)
 
@@ -191,12 +205,13 @@ def _clean_opt_str(value: Any, max_len: int) -> str | None:
     return cleaned if cleaned else None
 
 
-def _clean_category(value: Any) -> str:
-    if isinstance(value, str):
-        low = value.strip().lower()
-        if low in VALID_CATEGORIES:
-            return low
-    return "other"
+def _clean_date(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return _validate_iso_date(value.strip()[:10])
+    except ValueError:
+        return None
 
 
 def sanitize_action(raw: Any) -> dict[str, Any] | None:
@@ -217,13 +232,14 @@ def sanitize_action(raw: Any) -> dict[str, Any] | None:
             notes = sanitize_text(notes_raw, 500) if isinstance(notes_raw, str) else ""
             obj = AddBlockAction(
                 type="add_block",
+                date=_clean_date(raw.get("date")),
                 title=title,
                 start_min=start_min,
                 end_min=end_min,
                 category=_clean_category(raw.get("category")),
                 notes=notes,
             )
-            return obj.model_dump()
+            return obj.model_dump(exclude_none=True)
 
         if action_type == "update_block":
             block_id = _clean_opt_str(raw.get("id"), 80)
@@ -255,6 +271,9 @@ def sanitize_action(raw: Any) -> dict[str, Any] | None:
                 payload["done"] = raw["done"]
             if isinstance(raw.get("notes"), str):
                 payload["notes"] = sanitize_text(raw["notes"], 500)
+            moved = _clean_date(raw.get("date"))
+            if moved:
+                payload["date"] = moved
             if len(payload) <= 2:
                 return None
             return UpdateBlockAction(**payload).model_dump(exclude_none=True)
@@ -350,3 +369,37 @@ class MeResponse(BaseModel):
     requests_limit_day: int
     tokens_today: int
     tokens_limit_day: int
+
+
+class PairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=10, max_length=80)
+    device: str = Field(default="", max_length=120)
+
+
+class PairResponse(BaseModel):
+    key: str
+    person_id: str
+    name: str
+    role: str
+
+
+class ItemChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["block", "task"]
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    day: str = Field(default="", max_length=10)
+    age_ms: int = Field(default=0, ge=0)
+    data: dict[str, Any] | None = None
+
+
+class SyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    since: int = Field(default=0, ge=0)
+    timezone: str = Field(default="", max_length=64)
+    changes: list[ItemChange] = Field(default_factory=list, max_length=100)
+
+    @field_validator("timezone")
+    @classmethod
+    def check_tz(cls, v: str) -> str:
+        return v if not v or TZ_RE.fullmatch(v) else ""

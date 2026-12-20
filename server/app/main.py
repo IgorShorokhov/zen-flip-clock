@@ -1,21 +1,46 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from collections import defaultdict, deque
+from datetime import date as dt_date
+from datetime import timedelta
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .agent import BaseAgentDispatcher, ProviderError, build_dispatcher, build_prompts
 from .config import MAX_BODY_BYTES, Settings, load_settings
 from .db import Database, effective_limits
+from .linkpage import render as render_link_page
 from .limits import LimitExceeded, LimitManager, estimate_tokens
-from .schemas import HealthResponse, MeResponse, PlanRequest, PlanResponse, UsageSummary
+from .planstore import LinkError, PlanError, PlanStore
+from .schemas import (
+    HealthResponse,
+    MeResponse,
+    PairRequest,
+    PairResponse,
+    PlanRequest,
+    PlanResponse,
+    SyncRequest,
+    UsageSummary,
+)
 from .security import SECURITY_HEADERS, extract_client_ip, hash_ip, parse_bearer_token
 
 log = logging.getLogger("zfc.planner")
+
+WAIT_SEC = 25.0
+WAIT_STEP_SEC = 1.0
+WAITS_PER_KEY = 3
+SYNC_PER_MIN = 120
+LINK_PROBLEMS = {
+    "unknown": (404, "Такой ссылки нет. Проверьте, что она вставлена целиком"),
+    "used": (410, "Эта ссылка уже использована. Попросите новую"),
+    "expired": (410, "Ссылка устарела. Попросите новую"),
+}
 
 
 class BodySizeLimitMiddleware:
@@ -117,7 +142,10 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or load_settings()
     db = Database(cfg.db_path)
+    plans = PlanStore(db)
     limiter = LimitManager(db, cfg)
+    recent: dict[str, deque[float]] = defaultdict(deque)
+    waiting: dict[str, int] = defaultdict(int)
     agent = dispatcher or build_dispatcher(cfg)
 
     docs_url = "/docs" if cfg.debug else None
@@ -133,13 +161,23 @@ def create_app(
     )
     app.state.settings = cfg
     app.state.db = db
+    app.state.plans = plans
     app.state.limiter = limiter
     app.state.agent = agent
 
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
     app.add_middleware(SecurityHeadersMiddleware)
 
-    def require_active_key(request: Request) -> dict[str, Any]:
+    def auth_failed(ip_h: str, reason: str) -> None:
+        ban_sec = db.record_auth_failure(ip_h, cfg.auth_max_failures, cfg.auth_window_sec, cfg.auth_ban_sec, reason)
+        if ban_sec > 0:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed authentication attempts",
+                headers={"Retry-After": str(ban_sec)},
+            )
+
+    def allowed_ip(request: Request) -> str:
         direct_host = request.client.host if request.client else None
         client_ip = extract_client_ip(
             direct_host=direct_host,
@@ -156,46 +194,87 @@ def create_app(
                 detail="Too many failed authentication attempts",
                 headers={"Retry-After": str(retry_ban)},
             )
+        return ip_h
 
+    def require_active_key(request: Request) -> dict[str, Any]:
+        ip_h = allowed_ip(request)
         raw_key = parse_bearer_token(request.headers.get("authorization"))
         if raw_key is None:
-            ban_sec = db.record_auth_failure(
-                ip_h,
-                cfg.auth_max_failures,
-                cfg.auth_window_sec,
-                cfg.auth_ban_sec,
-                "invalid_bearer",
-            )
-            if ban_sec > 0:
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many failed authentication attempts",
-                    headers={"Retry-After": str(ban_sec)},
-                )
+            auth_failed(ip_h, "invalid_bearer")
             raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
         row = db.lookup_key(cfg.key_pepper, raw_key)
         if row is None or row["status"] == "revoked":
             reason = "revoked_key" if row is not None else "unknown_key"
-            ban_sec = db.record_auth_failure(
-                ip_h,
-                cfg.auth_max_failures,
-                cfg.auth_window_sec,
-                cfg.auth_ban_sec,
-                reason,
-            )
-            if ban_sec > 0:
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many failed authentication attempts",
-                    headers={"Retry-After": str(ban_sec)},
-                )
+            auth_failed(ip_h, reason)
             raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
         if row["status"] == "pending":
             raise HTTPException(status_code=403, detail="API key is pending approval")
 
         return {"row": row, "ip_hash": ip_h}
+
+    def require_person(auth: dict[str, Any] = Depends(require_active_key)) -> dict[str, Any]:
+        hits = recent[auth["row"]["id"]]
+        now = time.monotonic()
+        while hits and now - hits[0] > 60:
+            hits.popleft()
+        if len(hits) >= SYNC_PER_MIN:
+            raise HTTPException(status_code=429, detail="Слишком много запросов, подождите минуту", headers={"Retry-After": "60"})
+        hits.append(now)
+        return {**auth, "person": plans.person_for_key(auth["row"])}
+
+    @app.get("/link", response_class=HTMLResponse)
+    def link_page() -> HTMLResponse:
+        html, policy = render_link_page()
+        return HTMLResponse(html, headers={"Content-Security-Policy": policy})
+
+    @app.post("/v1/pair", response_model=PairResponse)
+    def pair(body: PairRequest, request: Request) -> PairResponse:
+        ip_h = allowed_ip(request)
+        try:
+            key, person = plans.redeem_link(cfg.key_pepper, body.token, body.device)
+        except LinkError as exc:
+            reason = str(exc)
+            if reason == "unknown":
+                auth_failed(ip_h, "unknown_link")
+            status_code, detail = LINK_PROBLEMS[reason]
+            raise HTTPException(status_code=status_code, detail=detail) from None
+        return PairResponse(key=key, person_id=person["id"], name=person["name"], role=person["role"])
+
+    @app.post("/v1/unpair")
+    def unpair(auth: dict[str, Any] = Depends(require_active_key)) -> dict[str, bool]:
+        return {"ok": db.revoke_key(auth["row"]["id"])}
+
+    @app.post("/v1/sync")
+    def sync(body: SyncRequest, auth: dict[str, Any] = Depends(require_person)) -> dict[str, Any]:
+        person = auth["person"]
+        plans.touch_device(auth["row"]["id"], body.timezone, person["id"])
+        result = plans.sync(person["id"], body.since, [change.model_dump() for change in body.changes])
+        return {"person_id": person["id"], "name": person["name"], **result}
+
+    @app.get("/v1/changes")
+    async def changes(request: Request, since: int = 0, auth: dict[str, Any] = Depends(require_person)) -> dict[str, int]:
+        person_id, key_id = auth["person"]["id"], auth["row"]["id"]
+        if waiting[key_id] >= WAITS_PER_KEY:
+            raise HTTPException(status_code=429, detail="Слишком много ожиданий", headers={"Retry-After": "30"})
+        waiting[key_id] += 1
+        try:
+            until = time.monotonic() + WAIT_SEC
+            while True:
+                rev = await asyncio.to_thread(plans.rev, person_id)
+                if rev != since or time.monotonic() >= until or await request.is_disconnected():
+                    return {"rev": rev}
+                await asyncio.sleep(WAIT_STEP_SEC)
+        finally:
+            waiting[key_id] -= 1
+
+    @app.post("/v1/edits/{edit_id}/undo")
+    def undo(edit_id: str, auth: dict[str, Any] = Depends(require_person)) -> dict[str, Any]:
+        try:
+            return plans.undo(auth["person"]["id"], edit_id[:40])
+        except PlanError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
 
     @app.get("/v1/health", response_model=HealthResponse)
     async def health() -> HealthResponse:
@@ -227,6 +306,13 @@ def create_app(
         auth: dict[str, Any] = Depends(require_active_key),
     ) -> PlanResponse:
         row = auth["row"]
+        person = plans.person_for_key(row)
+        following = (dt_date.fromisoformat(body.date) + timedelta(days=1)).isoformat()
+        body._upcoming = [
+            {"date": day, "id": b["id"], "title": b["title"], "start_min": b["start_min"], "end_min": b["end_min"], "done": b["done"]}
+            for day, blocks in plans.days(person["id"], following, 7).items()
+            for b in blocks
+        ][:60]
         sys_prompt, usr_prompt = build_prompts(body)
         est_in = estimate_tokens(sys_prompt) + estimate_tokens(usr_prompt)
 

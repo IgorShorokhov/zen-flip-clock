@@ -34,8 +34,8 @@ Follow these strict security rules:
 {"reply": "short helpful answer in the user's language", "actions": []}
 
 Allowed action objects (max 20):
-- {"type": "add_block", "title": "...", "start_min": 0..1439, "end_min": 1..1440, "category": "deep|study|sport|routine|break|other", "notes": ""}
-- {"type": "update_block", "id": "...", "title": "...", "start_min": 0..1439, "end_min": 1..1440, "category": "...", "done": true|false, "notes": "..."}
+- {"type": "add_block", "date": "YYYY-MM-DD", "title": "...", "start_min": 0..1439, "end_min": 1..1440, "category": "deep|study|meeting|sport|health|routine|rest|other", "notes": ""}
+- {"type": "update_block", "id": "...", "date": "YYYY-MM-DD", "title": "...", "start_min": 0..1439, "end_min": 1..1440, "category": "...", "done": true|false, "notes": "..."}
 - {"type": "delete_block", "id": "..."}
 - {"type": "add_task", "title": "...", "priority": 1..3, "due_date": "YYYY-MM-DD", "est_min": 0..480}
 - {"type": "toggle_task", "id": "...", "done": true|false}
@@ -43,6 +43,9 @@ Allowed action objects (max 20):
 
 Rules:
 - Ensure 0 <= start_min < end_min <= 1440 for every block.
+- "context" is the plan of "date"; "upcoming" holds the blocks of the following days.
+- Put "date" in a block action only when it differs from the date in the data: for add_block the day to add to, for update_block the day to move to.
+- Task priority: 3 is the most important, 1 the least.
 - Avoid overlapping fixed calendar_events when proposing new blocks.
 - Keep reply concise, practical, and free of markdown code fences outside the JSON object.
 """
@@ -82,6 +85,7 @@ def build_prompts(req: PlanRequest) -> tuple[str, str]:
                 json.dumps(req.context.model_dump(), ensure_ascii=False, separators=(",", ":"))
             )
         ),
+        "upcoming": json.loads(_neutralize_delimiters(json.dumps(req._upcoming, ensure_ascii=False))),
     }
     user_prompt = (
         "Plan or adjust the user's day using only the JSON data below.\n"

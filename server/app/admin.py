@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from .config import load_settings
 from .db import Database, effective_limits
+from .planstore import PlanStore
 
 
 def _fmt_ts(ts: int | None) -> str:
@@ -31,6 +32,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("list")
 
+    p_link = sub.add_parser("link")
+    p_link.add_argument("--friend", default="")
+
+    p_url = sub.add_parser("public-url")
+    p_url.add_argument("url")
+
+    sub.add_parser("devices")
+
     p_limits = sub.add_parser("limits")
     p_limits.add_argument("key_id")
     p_limits.add_argument("--req-min", type=int, default=None)
@@ -51,6 +60,31 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = load_settings()
     db = Database(settings.db_path)
+
+    if args.command == "public-url":
+        url = args.url.strip().rstrip("/")
+        if not url.startswith("https://"):
+            print("The address must start with https://", file=sys.stderr)
+            return 1
+        PlanStore(db).set_meta("public_url", url)
+        print(f"Links will start with {url}/link")
+        return 0
+
+    if args.command == "link":
+        plans = PlanStore(db)
+        base = plans.get_meta("public_url")
+        if not base:
+            print("Set the server address first: public-url https://...", file=sys.stderr)
+            return 1
+        token, person, until = plans.create_link(args.friend)
+        print(f"{base}/link#{token}")
+        print(f"For {person['name']} ({person['role']}), works once, until {_fmt_ts(until)} UTC")
+        return 0
+
+    if args.command == "devices":
+        for row in PlanStore(db).devices():
+            print(f"{row['id']} {row['name']} ({row['role']}) {row['device']} seen={_fmt_ts(row['last_used_at'])}")
+        return 0
 
     if args.command == "create":
         key_id, raw_key, prefix = db.create_key(
