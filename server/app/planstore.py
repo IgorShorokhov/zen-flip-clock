@@ -160,6 +160,13 @@ def clean_task(data: dict[str, Any]) -> dict[str, Any]:
 CLEAN = {"block": clean_block, "task": clean_task}
 
 
+def clean_account(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text and not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}", text):
+        raise PlanError("Неверная почта аккаунта")
+    return text
+
+
 def clock(minute: int) -> str:
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
@@ -174,6 +181,9 @@ class PlanStore:
             for name in ("person_id", "device"):
                 if name not in columns:
                     conn.execute(f"ALTER TABLE api_keys ADD COLUMN {name} TEXT")
+            if "account" not in {row["name"] for row in conn.execute("PRAGMA table_info(people)")}:
+                conn.execute("ALTER TABLE people ADD COLUMN account TEXT")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_people_account ON people(account) WHERE account IS NOT NULL")
         finally:
             conn.close()
 
@@ -215,16 +225,44 @@ class PlanStore:
         )
         return conn.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
 
+    def for_account(self, email: str, owner: bool = False) -> sqlite3.Row:
+        account = clean_account(email)
+        with self.db.transaction() as conn:
+            if owner:
+                person = self._owner(conn)
+                if person["account"] != account and account:
+                    conn.execute("UPDATE people SET account = NULL WHERE account = ? AND id <> ?", (account, person["id"]))
+                    conn.execute("UPDATE people SET account = ? WHERE id = ?", (account, person["id"]))
+                    person = conn.execute("SELECT * FROM people WHERE id = ?", (person["id"],)).fetchone()
+                return person
+            if not account:
+                raise PlanError("Чат не привязан к аккаунту портала")
+            person = conn.execute("SELECT * FROM people WHERE account = ?", (account,)).fetchone()
+            if person is not None:
+                return person
+            base = sanitize_text(account.split("@")[0], 50) or "Друг"
+            name, n = base, 2
+            while conn.execute("SELECT 1 FROM people WHERE name = ?", (name,)).fetchone():
+                name, n = f"{base} {n}", n + 1
+            person = self._add_person(conn, name, "friend")
+            conn.execute("UPDATE people SET account = ? WHERE id = ?", (account, person["id"]))
+            self.db.write_audit(conn, "person.account", f"person={person['id']}")
+            return conn.execute("SELECT * FROM people WHERE id = ?", (person["id"],)).fetchone()
+
     def person(self, person_id: str) -> sqlite3.Row | None:
         with self.reading() as conn:
             return conn.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
 
-    def create_link(self, friend: str = "", now: int | None = None) -> tuple[str, sqlite3.Row, int]:
+    def create_link(self, friend: str = "", now: int | None = None, person_id: str = "") -> tuple[str, sqlite3.Row, int]:
         ts = int(time.time()) if now is None else now
         name = sanitize_text(friend, 60)
         token = LINK_PREFIX + secrets.token_urlsafe(24)
         with self.db.transaction() as conn:
-            if name:
+            if person_id:
+                person = conn.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+                if person is None:
+                    raise PlanError("Такого человека нет")
+            elif name:
                 person = conn.execute("SELECT * FROM people WHERE name = ?", (name,)).fetchone()
                 if person is None:
                     person = self._add_person(conn, name, "friend")
@@ -280,15 +318,16 @@ class PlanStore:
                 conn.execute("UPDATE api_keys SET person_id = ? WHERE id = ?", (person["id"], row["id"]))
             return person
 
-    def devices(self) -> list[sqlite3.Row]:
+    def devices(self, person_id: str = "") -> list[sqlite3.Row]:
         with self.reading() as conn:
             return conn.execute(
                 """
-                SELECT k.id, k.device, k.status, k.created_at, k.last_used_at, p.name, p.role
+                SELECT k.id, k.device, k.status, k.created_at, k.last_used_at, k.person_id, p.name, p.role, p.account
                 FROM api_keys k JOIN people p ON p.id = k.person_id
-                WHERE k.status = 'active' AND k.device IS NOT NULL
+                WHERE k.status = 'active' AND k.device IS NOT NULL AND (? = '' OR k.person_id = ?)
                 ORDER BY p.role DESC, p.name, k.created_at
-                """
+                """,
+                (person_id, person_id),
             ).fetchall()
 
     def touch_device(self, key_id: str, tz: str, person_id: str) -> None:

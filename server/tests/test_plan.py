@@ -276,13 +276,14 @@ def test_model_sees_the_following_days(tmp_path: Path) -> None:
     assert seen[0]._upcoming[0]["title"] == "Линал"
 
 
-def rpc(db: Path, *calls: tuple[str, dict]) -> list[dict]:
+def rpc(db: Path, *calls: tuple[str, dict], account: str = "", owner: bool | None = None) -> list[dict]:
     lines = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}}]
     lines += [{"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": name, "arguments": args}} for n, (name, args) in enumerate(calls, 1)]
     server = Path(__file__).resolve().parent.parent / "app" / "mcp_server.py"
     done = subprocess.run(
         [sys.executable, str(server)], input="\n".join(map(json.dumps, lines)), capture_output=True, text=True, timeout=30,
-        env={"ZFC_DB_PATH": str(db), "PATH": "/usr/bin:/bin"},
+        env={"ZFC_DB_PATH": str(db), "PATH": "/usr/bin:/bin", **({"ZFC_ACCOUNT": account} if account else {}),
+             **({} if owner is None else {"ZFC_OWNER": "1" if owner else "0"})},
     )
     assert done.returncode == 0, done.stderr
     return [json.loads(line)["result"] for line in done.stdout.splitlines()][1:]
@@ -319,6 +320,34 @@ def test_tools_for_claude(world, tmp_path: Path) -> None:
     assert "Телефон Ани" in said(devices)
     device = said(devices).splitlines()[0].rsplit("id ", 1)[1]
     assert said(rpc(db, ("planner_device_remove", {"id": device}))[0]) == "Disconnected."
+
+
+def test_each_account_has_its_own_plan(world) -> None:
+    client, plans, pair = world
+    db = plans.db.path
+    plans.set_meta("public_url", "https://planner.example.invalid/api")
+    me = dict(account="Owner@Example.invalid", owner=True)
+    ann = dict(account="ann@example.invalid", owner=False)
+    own_link = said(rpc(db, ("planner_link", {}), **me)[0])
+    assert "owner@example.invalid" in own_link
+    owner_phone = Phone(client, own_link.split("#")[1].split()[0])
+    ann_link = said(rpc(db, ("planner_link", {"friend": "Хакер"}), **ann)[0])
+    assert "ann@example.invalid" in ann_link
+    ann_phone = Phone(client, ann_link.split("#")[1].split()[0])
+    add = lambda title: ("plan_change", {"summary": "x", "changes": [{"type": "add_block", "date": DAY, "title": title, "start": "10:00", "end": "11:00"}]})
+    assert not rpc(db, add("Бег"), **me)[0]["isError"]
+    assert not rpc(db, add("Йога"), **ann)[0]["isError"]
+    mine, hers = said(rpc(db, ("plan_get", {"date": DAY, "days": 1}), **me)[0]), said(rpc(db, ("plan_get", {"date": DAY, "days": 1}), **ann)[0])
+    assert "Бег" in mine and "Йога" not in mine and "Йога" in hers and "Бег" not in hers
+    assert [i["data"]["title"] for i in owner_phone.sync()["items"]] == ["Бег"]
+    assert [i["data"]["title"] for i in ann_phone.sync()["items"]] == ["Йога"]
+    assert said(rpc(db, ("plan_get", {"date": DAY, "days": 1}))[0]) == mine
+    seen_by_ann = said(rpc(db, ("planner_devices", {}), **ann)[0])
+    assert "ann@example.invalid" in seen_by_ann and "owner@example.invalid" not in seen_by_ann
+    owner_device = [l for l in said(rpc(db, ("planner_devices", {}), **me)[0]).splitlines() if "owner@" in l][0].rsplit("id ", 1)[1]
+    assert rpc(db, ("planner_device_remove", {"id": owner_device}), **ann)[0]["isError"]
+    assert rpc(db, ("plan_undo", {}), **ann)[0]["content"][0]["text"].startswith("Undone")
+    assert "Бег" in said(rpc(db, ("plan_get", {"date": DAY, "days": 1}), **me)[0])
 
 
 def test_unknown_link_token_shape(world) -> None:

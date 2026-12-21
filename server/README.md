@@ -71,13 +71,13 @@ python -m app.admin audit --limit 20
 
 ## Tools for Claude
 
-`app/mcp_server.py` is an MCP server over stdin/stdout without dependencies. It works with the owner's plan in the same database:
+`app/mcp_server.py` is an MCP server over stdin/stdout without dependencies. It works with one person's plan in the same database. The person is chosen by the account email in `ZFC_ACCOUNT`: the first call with a new email creates a person with an empty plan, later calls find it again. `ZFC_OWNER=1` marks the owner's account, which keeps the owner's existing plan. Without `ZFC_ACCOUNT` the server works with the owner's plan, as before.
 
 ```json
-{"mcpServers": {"planner": {"command": "python3", "args": ["/opt/zfc-planner/app/mcp_server.py"], "env": {"ZFC_DB_PATH": "/var/lib/zfc-planner/planner.db"}}}}
+{"mcpServers": {"planner": {"command": "python3", "args": ["/opt/zfc-planner/app/mcp_server.py"], "env": {"ZFC_DB_PATH": "/var/lib/zfc-planner/planner.db", "ZFC_ACCOUNT": "person@example.com", "ZFC_OWNER": "0"}}}}
 ```
 
-Tools: `plan_get`, `plan_change`, `plan_undo`, `plan_history`, `planner_link`, `planner_devices`, `planner_device_remove`. Changes apply at once, an open app shows them within seconds, the owner can undo them in the app.
+Tools: `plan_get`, `plan_change`, `plan_undo`, `plan_history`, `planner_link`, `planner_devices`, `planner_device_remove`. Changes apply at once, an open app shows them within seconds, the person can undo them in the app. A link from `planner_link` pairs a phone with the plan of that account. Only the owner's account can make a link for a friend without an account (`friend`) and sees the phones of everyone in `planner_devices`; other accounts see and disconnect only their own phones.
 
 ## Running
 
