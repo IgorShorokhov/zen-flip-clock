@@ -146,7 +146,7 @@ Item {
                 font.features: ({ "tnum": 1, "lnum": 1 })
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                renderType: Text.QtRendering
+                renderType: Text.CurveRendering
             }
 
             Label {

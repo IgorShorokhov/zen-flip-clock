@@ -84,7 +84,7 @@ int main(int argc, char* argv[]) {
     app.setApplicationName(QStringLiteral("ZenFlip"));
     app.setWindowIcon(QIcon(QStringLiteral(":/logo/zenflip-256.png")));
     app.setOrganizationName(QStringLiteral("ZenFlip"));
-    app.setApplicationVersion(QStringLiteral("1.1.0"));
+    app.setApplicationVersion(QStringLiteral("1.1.1"));
 
 #ifdef ZENFLIP_HAS_QUICKCONTROLS2
     QQuickStyle::setStyle(QStringLiteral("Basic"));
