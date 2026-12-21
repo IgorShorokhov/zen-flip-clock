@@ -1,3 +1,5 @@
+<img src="app/resources/logo/zenflip.svg" alt="ZenFlip logo" width="128">
+
 # ZenFlip
 
 Minimalist AMOLED flip clock, Pomodoro focus timer, stopwatch, day planner, and optional AI planner chat built with **C++20 + Qt 6 Quick (QML) + XML**.
@@ -56,7 +58,7 @@ GitHub Actions workflows in `.github/workflows/`:
 - `release-macos.yml`: builds macOS `.app`, bundles frameworks with `macdeployqt`, packages `.dmg`.
 - `release-android.yml`: builds Android `arm64-v8a` APK with Qt 6 for Android and signs it with the key from the repository secrets `ANDROID_KEYSTORE_BASE64` (PKCS12 store, alias `zenflip`) and `ANDROID_KEYSTORE_PASSWORD`. Without the secrets the APK gets a one-time key, so it cannot update an installed app.
 
-Trigger release installers by pushing a tag (`v1.0.0`) or running the workflow manually.
+Trigger release installers by pushing a tag (`v1.1.0`) or running the workflow manually.
 
 ## Security model (AI planner server)
 

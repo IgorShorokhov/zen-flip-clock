@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -81,6 +82,7 @@ void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controlle
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ZenFlip"));
+    app.setWindowIcon(QIcon(QStringLiteral(":/logo/zenflip-256.png")));
     app.setOrganizationName(QStringLiteral("ZenFlip"));
     app.setApplicationVersion(QStringLiteral("1.1.0"));
 

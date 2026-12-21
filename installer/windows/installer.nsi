@@ -1,12 +1,14 @@
 !define APPNAME "ZenFlip"
 !define COMPANY "ZenFlip"
-!define VERSION "1.0.0"
+!define VERSION "1.1.0"
 
 Name "${APPNAME} ${VERSION}"
 OutFile "ZenFlip-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
 RequestExecutionLevel user
 Unicode true
+Icon "..\..\app\resources\zenflip.ico"
+UninstallIcon "..\..\app\resources\zenflip.ico"
 
 Page directory
 Page instfiles

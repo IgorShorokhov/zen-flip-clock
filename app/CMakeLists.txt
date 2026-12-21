@@ -49,6 +49,14 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/resources.qrc")
     list(APPEND ZENFLIP_APP_SOURCES resources/resources.qrc)
 endif()
 
+if(APPLE AND NOT IOS)
+    set(ZENFLIP_ICNS "${CMAKE_CURRENT_SOURCE_DIR}/resources/zenflip.icns")
+    set_source_files_properties("${ZENFLIP_ICNS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND ZENFLIP_APP_SOURCES "${ZENFLIP_ICNS}")
+elseif(WIN32)
+    list(APPEND ZENFLIP_APP_SOURCES resources/zenflip.rc)
+endif()
+
 qt_add_executable(ZenFlip
     ${ZENFLIP_APP_SOURCES}
 )
@@ -76,6 +84,7 @@ elseif(APPLE)
     set_target_properties(ZenFlip PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_BUNDLE_NAME "ZenFlip"
+        MACOSX_BUNDLE_ICON_FILE zenflip.icns
         MACOSX_BUNDLE_GUI_IDENTIFIER "io.zenflip.app"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

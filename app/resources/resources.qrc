@@ -57,6 +57,9 @@
         <file alias="presets.xml">xml/presets.xml</file>
         <file alias="themes.xml">xml/themes.xml</file>
     </qresource>
+    <qresource prefix="/logo">
+        <file alias="zenflip-256.png">logo/zenflip-256.png</file>
+    </qresource>
     <qresource prefix="/fonts">
         <file alias="BarlowCondensed-Light.ttf">fonts/BarlowCondensed-Light.ttf</file>
         <file alias="BarlowCondensed-Medium.ttf">fonts/BarlowCondensed-Medium.ttf</file>

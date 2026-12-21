@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22222A"/><stop offset="1" stop-color="#16161B"/></linearGradient>
+<linearGradient id="bot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101014"/><stop offset="1" stop-color="#0A0A0D"/></linearGradient>
+<linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9BAFF"/><stop offset="0.5" stop-color="#8EA4FF"/><stop offset="1" stop-color="#6F86E8"/></linearGradient>
+<clipPath id="tc"><rect x="0" y="0" width="1024" height="506.8"/></clipPath>
+<clipPath id="bc"><rect x="0" y="517.2" width="1024" height="1024"/></clipPath>
+</defs>
+<g>
+<g clip-path="url(#tc)"><rect x="290.0" y="267.8" width="444.0" height="488.4" rx="47.4" fill="url(#top)"/><path d="M401.0,512.0 A111.0,164.3 0 1 1 623.0,512.0 A111.0,164.3 0 1 1 401.0,512.0Z" fill="none" stroke="url(#ring)" stroke-width="26.6" stroke-linecap="round"/></g>
+<g clip-path="url(#bc)"><rect x="290.0" y="267.8" width="444.0" height="488.4" rx="47.4" fill="url(#bot)"/><path d="M401.0,512.0 A111.0,164.3 0 1 1 623.0,512.0 A111.0,164.3 0 1 1 401.0,512.0Z" fill="none" stroke="url(#ring)" stroke-width="26.6" stroke-linecap="round" opacity="0.78"/></g>
+<rect x="282.6" y="495.7" width="10.4" height="32.6" rx="3.7" fill="#2A2A33"/>
+<rect x="731.0" y="495.7" width="10.4" height="32.6" rx="3.7" fill="#2A2A33"/>
+</g></svg>
