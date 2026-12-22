@@ -41,7 +41,7 @@ void scheduleScreenshots(QQuickWindow* window, zenflip::AppController* controlle
     QList<ShotStep> steps;
     const QList<QPair<QString, int>> views = {
         {QStringLiteral("stopwatch"), 0}, {QStringLiteral("clock"), 1}, {QStringLiteral("pomodoro"), 2},
-        {QStringLiteral("day"), 3}, {QStringLiteral("planner"), 4}
+        {QStringLiteral("now"), 3}, {QStringLiteral("day"), 4}, {QStringLiteral("planner"), 5}
     };
     for (const auto& view : views) {
         steps.append({view.first + QStringLiteral(".png"), view.second, false, false, false, 390, 844, 620});
@@ -84,7 +84,7 @@ int main(int argc, char* argv[]) {
     app.setApplicationName(QStringLiteral("ZenFlip"));
     app.setWindowIcon(QIcon(QStringLiteral(":/logo/zenflip-256.png")));
     app.setOrganizationName(QStringLiteral("ZenFlip"));
-    app.setApplicationVersion(QStringLiteral("1.1.1"));
+    app.setApplicationVersion(QStringLiteral("1.2.0"));
 
 #ifdef ZENFLIP_HAS_QUICKCONTROLS2
     QQuickStyle::setStyle(QStringLiteral("Basic"));

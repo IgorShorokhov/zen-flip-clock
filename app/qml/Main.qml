@@ -158,8 +158,10 @@ ApplicationWindow {
 
             onCurrentIndexChanged: {
                 clockView.closePopups()
-                if (currentIndex !== 3)
+                if (currentIndex !== 4)
                     dayView.closePopups()
+                else
+                    Qt.callLater(dayView.showNow)
                 win.showHudTemporarily()
             }
 
@@ -187,6 +189,11 @@ ApplicationWindow {
 
             PomodoroView {
                 id: pomodoroView
+                theme: appTheme
+                onSettingsRequested: win.openSettings()
+            }
+
+            NowView {
                 theme: appTheme
                 onSettingsRequested: win.openSettings()
             }

@@ -715,7 +715,11 @@ QVariantList PlannerStore::dayBlocksForDate(const QString& isoDate) const {
 }
 
 QVariantList PlannerStore::calendarEventsForSelected(const QString& tzName) const {
-    const QDate target = QDate::fromString(m_selectedDate, Qt::ISODate);
+    return calendarEventsForDate(m_selectedDate, tzName);
+}
+
+QVariantList PlannerStore::calendarEventsForDate(const QString& isoDate, const QString& tzName) const {
+    const QDate target = QDate::fromString(isoDate, Qt::ISODate);
     if (!target.isValid()) {
         return {};
     }

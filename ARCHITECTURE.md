@@ -50,6 +50,11 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 - `stopwatchLaps` (QVariantList of `{index, lapMs, totalMs, lapText, totalText}`)
 - `toggleStopwatch()`, `resetStopwatch()`, `lapStopwatch()`
 
+### Now tab (countdown through today's plan)
+- `stage` (QVariantMap `{state, current, upcoming, remainingSec, progress, leftText, rightText, unitText}`), `state` is `"running" | "waiting" | "finished" | "empty"`
+- `nowSec` (int, seconds since local midnight), also drives the current-time line on the Day tab
+- Logic lives in `app/src/core/StageTimeline.*`: today's blocks and timed calendar events, done blocks are skipped; a chime and a toast mark every switch while the app is open
+
 ### Day Planner & ICS Calendar properties & methods
 - `selectedDate` (QString, `"YYYY-MM-DD"`)
 - `dayBlocks` (QVariantList of `{id, title, startMin, endMin, category, done, notes}`)

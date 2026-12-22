@@ -13,6 +13,7 @@
         <file alias="components/ToastBanner.qml">../qml/components/ToastBanner.qml</file>
         <file alias="views/ClockView.qml">../qml/views/ClockView.qml</file>
         <file alias="views/DayView.qml">../qml/views/DayView.qml</file>
+        <file alias="views/NowView.qml">../qml/views/NowView.qml</file>
         <file alias="views/PlannerChatView.qml">../qml/views/PlannerChatView.qml</file>
         <file alias="views/PomodoroView.qml">../qml/views/PomodoroView.qml</file>
         <file alias="views/SettingsSheet.qml">../qml/views/SettingsSheet.qml</file>

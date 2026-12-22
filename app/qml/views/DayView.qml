@@ -99,6 +99,31 @@ Item {
         return out
     }
 
+    readonly property var nowMarker: {
+        var items = root.timelineItems
+        if (!root.isToday || items.length === 0)
+            return null
+        var minute = app.nowSec / 60
+        var active = -1
+        for (var i = 0; i < items.length; i++) {
+            if (items[i].startMin <= minute && minute < items[i].endMin
+                    && (active < 0 || items[i].startMin >= items[active].startMin))
+                active = i
+        }
+        if (active >= 0)
+            return { index: active, place: 0, part: (minute - items[active].startMin) / (items[active].endMin - items[active].startMin) }
+        for (var j = 0; j < items.length; j++) {
+            if (items[j].startMin > minute)
+                return { index: j, place: -1, part: 0 }
+        }
+        return { index: items.length - 1, place: 1, part: 1 }
+    }
+
+    function showNow() {
+        if (root.nowMarker)
+            timelineList.positionViewAtIndex(root.nowMarker.index, ListView.Center)
+    }
+
     function fmtMin(m) {
         var clamped = Math.max(0, Math.min(1440, m))
         var hh = Math.floor(clamped / 60)
@@ -312,9 +337,18 @@ Item {
         clip: true
         spacing: 10
         model: root.timelineItems
+        header: Item { width: 1; height: 8 }
+        footer: Item { width: 1; height: 8 }
 
         delegate: Item {
+            id: entry
             required property var modelData
+            required property int index
+            readonly property var marker: root.nowMarker && root.nowMarker.index === index ? root.nowMarker : null
+            readonly property real markerY: !marker ? 0
+                : marker.place < 0 ? -timelineList.spacing / 2
+                : marker.place > 0 ? height + timelineList.spacing / 2
+                : Math.round(height * marker.part)
             width: timelineList.width
             height: cardRect.implicitHeight
 
@@ -373,6 +407,15 @@ Item {
                     : root.theme.alpha(itemColor, 0.30)
                 border.width: 1
                 opacity: modelData.done ? 0.56 : 1.0
+
+                Rectangle {
+                    visible: entry.marker !== null && entry.marker.place === 0
+                    x: 0
+                    y: entry.markerY - 1
+                    width: parent.width
+                    height: 2
+                    color: root.theme.danger
+                }
 
                 Column {
                     id: contentCol
@@ -451,6 +494,24 @@ Item {
                     enabled: isBlock
                     onClicked: app.toggleBlockDone(modelData.id)
                     onPressAndHold: root.openEditBlock(modelData)
+                }
+            }
+
+            Rectangle {
+                visible: entry.marker !== null
+                x: railLine.x
+                y: entry.markerY - 1
+                width: (entry.marker && entry.marker.place === 0 ? cardRect.x : entry.width) - x
+                height: 2
+                color: root.theme.danger
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: -3
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: root.theme.danger
                 }
             }
         }

@@ -11,6 +11,7 @@
 #include "ThemeManager.h"
 #include "XmlConfigStore.h"
 
+#include <QDate>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -64,6 +65,9 @@ class AppController : public QObject {
     Q_PROPERTY(QString stopwatchCentiText READ stopwatchCentiText NOTIFY stopwatchChanged)
     Q_PROPERTY(qint64 stopwatchElapsedMs READ stopwatchElapsedMs NOTIFY stopwatchChanged)
     Q_PROPERTY(QVariantList stopwatchLaps READ stopwatchLaps NOTIFY stopwatchChanged)
+
+    Q_PROPERTY(QVariantMap stage READ stage NOTIFY stageChanged)
+    Q_PROPERTY(int nowSec READ nowSec NOTIFY stageChanged)
 
     Q_PROPERTY(QString selectedDate READ selectedDate NOTIFY plannerChanged)
     Q_PROPERTY(QVariantList dayBlocks READ dayBlocks NOTIFY plannerChanged)
@@ -142,6 +146,9 @@ public:
     QString stopwatchCentiText() const;
     qint64 stopwatchElapsedMs() const;
     QVariantList stopwatchLaps() const;
+
+    QVariantMap stage() const;
+    int nowSec() const;
 
     QString selectedDate() const;
     QVariantList dayBlocks() const;
@@ -224,6 +231,7 @@ signals:
     void pomodoroChanged();
     void stopwatchChanged();
     void plannerChanged();
+    void stageChanged();
     void syncingCalendarsChanged();
     void chatChanged();
     void linkChanged();
@@ -235,6 +243,8 @@ signals:
 
 private:
     void saveSettingsAndNotify();
+    void reloadStages();
+    void updateStage(bool announce);
     void applyUsage(const ApiUsageInfo& usage);
     void pair(const PairLink& link);
     void setPairError(const QString& message);
@@ -251,6 +261,11 @@ private:
     PlannerStore m_planner;
     PlannerApiClient m_api;
     PlanSync m_sync;
+
+    QVariantList m_todayStages;
+    QVariantMap m_stage;
+    QDate m_stageDate;
+    int m_nowSec = 0;
 
     bool m_syncingCalendars = false;
     int m_pendingCalSyncs = 0;

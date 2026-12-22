@@ -1,6 +1,6 @@
 !define APPNAME "ZenFlip"
 !define COMPANY "ZenFlip"
-!define VERSION "1.1.1"
+!define VERSION "1.2.0"
 
 Name "${APPNAME} ${VERSION}"
 OutFile "ZenFlip-Setup.exe"

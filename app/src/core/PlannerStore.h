@@ -109,6 +109,7 @@ public:
     QVariantList dayBlocksForSelected() const;
     QVariantList dayBlocksForDate(const QString& isoDate) const;
     QVariantList calendarEventsForSelected(const QString& tzName = QStringLiteral("Europe/Moscow")) const;
+    QVariantList calendarEventsForDate(const QString& isoDate, const QString& tzName) const;
     QVariantList tasksList() const;
     QVariantList calendarsList() const;
     QVariantList chatMessagesList() const;

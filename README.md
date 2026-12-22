@@ -11,8 +11,9 @@ All application backend logic is written strictly in C++20. The desktop and mobi
 - **Pure `#000000` AMOLED background** with 4 XML-defined themes (`amoled`, `carbon`, `amber`, `ink`) and subtle OLED burn-in pixel shift.
 - **3D split-flap animation** in both portrait and landscape layouts.
 - **Synthesized flip click and hourly chime** generated directly in C++ (no external audio files).
+- **Now tab**: countdown to the end of the current block of today's plan, the next blocks, a chime at every switch; the Day timeline marks the current moment with a line.
 - **Gesture-first navigation**:
-  - Swipe left/right: `Stopwatch` <-> `Clock` <-> `Pomodoro` <-> `Day` <-> `Planner`
+  - Swipe left/right: `Stopwatch` <-> `Clock` <-> `Pomodoro` <-> `Now` <-> `Day` <-> `Planner`
   - Swipe up: open Settings sheet
   - Swipe down: dim screen (on Clock) or close sheets
   - Tap: show/hide HUD on Clock, start/pause on Stopwatch, show/hide the buttons on a running Pomodoro
@@ -58,7 +59,7 @@ GitHub Actions workflows in `.github/workflows/`:
 - `release-macos.yml`: builds macOS `.app`, bundles frameworks with `macdeployqt`, packages `.dmg`.
 - `release-android.yml`: builds Android `arm64-v8a` APK with Qt 6 for Android and signs it with the key from the repository secrets `ANDROID_KEYSTORE_BASE64` (PKCS12 store, alias `zenflip`) and `ANDROID_KEYSTORE_PASSWORD`. Without the secrets the APK gets a one-time key, so it cannot update an installed app.
 
-Trigger release installers by pushing a tag (`v1.1.1`) or running the workflow manually.
+Trigger release installers by pushing a tag (`v1.2.0`) or running the workflow manually.
 
 ## Security model (AI planner server)
 

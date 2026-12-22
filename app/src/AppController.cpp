@@ -1,6 +1,7 @@
 #include "AppController.h"
 
 #include "Platform.h"
+#include "StageTimeline.h"
 
 #include <QClipboard>
 #include <QDate>
@@ -52,8 +53,16 @@ AppController::AppController(const QString& dataDir, QObject* parent)
     });
     connect(&m_stopwatch, &StopwatchEngine::stateChanged, this, &AppController::stopwatchChanged);
     connect(&m_planner, &PlannerStore::dataChanged, this, [this]() {
+        reloadStages();
         emit plannerChanged();
         emit chatChanged();
+    });
+    connect(&m_clock, &ClockEngine::timeChanged, this, [this]() {
+        if (QDate::currentDate() != m_stageDate) {
+            reloadStages();
+        } else {
+            updateStage(true);
+        }
     });
 
     connect(&m_sync, &PlanSync::stateChanged, this, &AppController::linkChanged);
@@ -67,6 +76,7 @@ AppController::AppController(const QString& dataDir, QObject* parent)
     }
 
     m_clock.start();
+    reloadStages();
     platform::keepScreenOn(s.keepScreenOn);
     if (paired()) {
         connectPlan();
@@ -191,6 +201,36 @@ QVariantList AppController::stopwatchLaps() const { return m_stopwatch.laps(); }
 void AppController::toggleStopwatch() { m_stopwatch.toggle(); }
 void AppController::resetStopwatch() { m_stopwatch.reset(); }
 void AppController::lapStopwatch() { m_stopwatch.lap(); }
+
+QVariantMap AppController::stage() const { return m_stage; }
+int AppController::nowSec() const { return m_nowSec; }
+
+void AppController::reloadStages() {
+    m_stageDate = QDate::currentDate();
+    const QString today = m_stageDate.toString(Qt::ISODate);
+    m_todayStages = stages::collect(
+        m_planner.dayBlocksForDate(today),
+        m_planner.calendarEventsForDate(today, currentTimeZoneId()));
+    updateStage(false);
+}
+
+void AppController::updateStage(bool announce) {
+    const int now = QTime::currentTime().msecsSinceStartOfDay() / 1000;
+    const QVariantMap next = stages::evaluate(m_todayStages, now);
+    const QString message = announce ? stages::switchMessage(m_stage, next, now - m_nowSec) : QString();
+    const bool changed = now != m_nowSec || next != m_stage;
+    m_nowSec = now;
+    m_stage = next;
+    if (changed) {
+        emit stageChanged();
+    }
+    if (!message.isEmpty()) {
+        if (m_config.settings().chimeEnabled || m_config.settings().flipSoundEnabled) {
+            m_sound.playChime();
+        }
+        emit toastRequested(message, QStringLiteral("success"));
+    }
+}
 
 QString AppController::selectedDate() const { return m_planner.selectedDate(); }
 QVariantList AppController::dayBlocks() const { return m_planner.dayBlocksForSelected(); }
@@ -589,6 +629,7 @@ void AppController::populateDemoDataIfEmpty() {
     if (m_planner.isEmpty()) {
         m_planner.populateDemoData(QDate::currentDate());
         m_demo = true;
+        reloadStages();
         m_config.mutableSettings().apiBaseUrl = QStringLiteral("https://planner.example.invalid");
         m_config.mutableSettings().accountName = QStringLiteral("Алекс");
         emit linkChanged();
