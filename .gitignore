@@ -26,3 +26,4 @@ secrets/
 *.keystore
 screenshots/
 out/
+*.egg-info/
