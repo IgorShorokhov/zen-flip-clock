@@ -2,13 +2,19 @@ name: Release macOS DMG
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Machine to build on, the Intel one helps when Apple Silicon machines are busy
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
   push:
     tags:
       - 'v*'
 
 jobs:
   build-macos:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
 
