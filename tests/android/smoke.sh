@@ -52,6 +52,7 @@ say "screen ${SHORT}x${LONG} dp, density $DENSITY, cutout $CUT dp"
 
 adb reverse tcp:8094 tcp:8094
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
 turn 0
 adb install -r apk/current.apk
 BEFORE=$(version)
@@ -66,15 +67,11 @@ screens 10-portrait
 nav 3; sleep 1; tab 1; sleep 1
 tap $(( W - 44 )) $(( H - 132 ))
 shot 20-editor
-tap $(( W / 2 )) $(( H - 440 ))
+tap $(( W / 2 )) $(( H - 405 ))
 shot 21-editor-keyboard 3
 adb shell input text "Test"
 shot 22-editor-typed
 back; back
-nav 4; sleep 1
-tap $(( W / 2 - 40 )) $(( H - 128 ))
-shot 23-chat-keyboard 3
-back
 
 turn 1
 screens 30-landscape
@@ -88,18 +85,24 @@ adb shell am start -W -a android.intent.action.VIEW -d "'$LINK'" $APP
 shot 40-pair-question 2
 tap $(( W - 90 )) $(( H - 76 ))
 shot 41-paired 2
-gear; shot 42-settings-paired 2
-tap 109 $(( CUT + 365 )); shot 43-wallpaper-theme 2
+nav 4; sleep 1
+tap $(( W / 2 - 40 )) $(( H - 128 ))
+shot 42-chat-keyboard 3
+back
+gear; shot 43-settings-new-version 2
+back; sleep 1
+gear; sleep 1
+tap 109 $(( CUT + 365 )); shot 44-wallpaper-theme 2
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
 for _ in 1 2 3 4 5; do adb shell input swipe $(( PX / 2 )) $(( PY * 8 / 10 )) $(( PX / 2 )) $(( PY * 3 / 10 )) 200; done
-shot 44-update-card
+shot 45-update-card
 tap $(( W / 2 )) $(( H - 84 ))
-shot 45-updating 1
+shot 46-updating 1
 for _ in $(seq 12); do
     [ "$(version)" = "9.9.9" ] && break
     sleep 3
 done
-shot 46-after-update
+shot 47-after-update
 AFTER=$(version)
 say "version before $BEFORE, after $AFTER"
 [ "$AFTER" = "9.9.9" ] || fail "the app did not update itself"

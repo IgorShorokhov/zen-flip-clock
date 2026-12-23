@@ -10,6 +10,7 @@ Item {
     property real insetRight: 0
     property real insetBottom: 0
     property bool badge: false
+    property bool covered: false
     signal settingsRequested()
 
     readonly property bool landscape: width > height
@@ -29,6 +30,7 @@ Item {
 
     DragHandler {
         target: null
+        enabled: !root.covered
         xAxis.enabled: false
         yAxis.enabled: true
         dragThreshold: 22
@@ -72,9 +74,10 @@ Item {
         sideLabelColor: app.stopwatchRunning ? root.theme.primary : root.theme.textOnSurfaceVariant
         sideLabelSize: Math.max(14, Math.min(cardW * 0.17, cardH * 0.095))
 
-        TapHandler {
-            onTapped: app.toggleStopwatch()
-            onLongPressed: app.resetStopwatch()
+        MouseArea {
+            anchors.fill: parent
+            onClicked: app.toggleStopwatch()
+            onPressAndHold: app.resetStopwatch()
         }
     }
 

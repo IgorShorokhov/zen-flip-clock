@@ -12,6 +12,7 @@ Item {
     property real insetBottom: 0
     property bool hudVisible: true
     property bool badge: false
+    property bool covered: false
 
     signal hudToggleRequested()
     signal settingsRequested()
@@ -41,8 +42,9 @@ Item {
         color: root.theme.bg
     }
 
-    TapHandler {
-        onTapped: {
+    MouseArea {
+        anchors.fill: parent
+        onClicked: {
             if (root.quickMenuOpen) {
                 root.quickMenuOpen = false
                 root.userInteracted()
@@ -50,7 +52,7 @@ Item {
                 root.hudToggleRequested()
             }
         }
-        onLongPressed: {
+        onPressAndHold: {
             root.quickMenuOpen = !root.quickMenuOpen
             root.userInteracted()
         }
@@ -58,6 +60,7 @@ Item {
 
     DragHandler {
         target: null
+        enabled: !root.covered
         xAxis.enabled: false
         yAxis.enabled: true
         dragThreshold: 18

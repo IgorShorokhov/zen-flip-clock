@@ -33,6 +33,8 @@ ApplicationWindow {
     readonly property real navLeft: landscape ? navSize : 0
     readonly property real navBottom: landscape ? safeBottom : navSize
     readonly property real sheetBottom: Math.max(barBottom, keyboard)
+    readonly property bool covered: settingsDrawer.opened || linkPrompt.opened || dayView.editorOpen
+    property string shownUpdate: ""
     property real keyboard: safe.keyboard || 0
 
     Behavior on keyboard {
@@ -68,9 +70,16 @@ ApplicationWindow {
     }
 
     function openSettings(section) {
+        var place = section || ""
+        if (place === "" && app.updateAvailable && shownUpdate !== app.updateVersion)
+            place = "update"
+        if (place === "update") {
+            shownUpdate = app.updateVersion
+            toast.dismiss()
+        }
         clockView.closePopups()
         dayView.closePopups()
-        settingsSheet.show(section || "")
+        settingsSheet.show(place)
         settingsDrawer.open()
     }
 
@@ -214,7 +223,7 @@ ApplicationWindow {
             id: pager
             anchors.fill: parent
             currentIndex: win.pageClock
-            interactive: !settingsDrawer.opened && !dayView.editorOpen
+            interactive: !win.covered
             clip: true
 
             onCurrentIndexChanged: {
@@ -229,6 +238,7 @@ ApplicationWindow {
             StopwatchView {
                 id: stopwatchView
                 theme: appTheme
+                covered: win.covered
                 insetLeft: win.navLeft
                 insetTop: win.safeTop
                 insetRight: win.safeRight
@@ -240,6 +250,7 @@ ApplicationWindow {
             ClockView {
                 id: clockView
                 theme: appTheme
+                covered: win.covered
                 chrome: win.chrome
                 insetLeft: win.landscape ? Math.max(win.safeLeft, win.navLeft * win.chrome) : 0
                 insetTop: win.safeTop
@@ -262,6 +273,7 @@ ApplicationWindow {
             PomodoroView {
                 id: pomodoroView
                 theme: appTheme
+                covered: win.covered
                 shown: win.pagePomodoro === pager.currentIndex ? win.chrome : (controlsVisible ? 1 : 0)
                 insetLeft: win.landscape ? Math.max(win.safeLeft, win.navLeft * shown) : 0
                 insetTop: win.safeTop
@@ -273,6 +285,7 @@ ApplicationWindow {
 
             NowView {
                 theme: appTheme
+                covered: win.covered
                 insetLeft: win.navLeft
                 insetTop: win.safeTop
                 insetRight: win.safeRight

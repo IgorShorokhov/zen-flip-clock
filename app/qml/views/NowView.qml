@@ -10,6 +10,7 @@ Item {
     property real insetRight: 0
     property real insetBottom: 0
     property bool badge: false
+    property bool covered: false
     signal settingsRequested()
     signal tabPicked(int index)
     signal blockRequested()
@@ -43,7 +44,7 @@ Item {
 
     DragHandler {
         target: null
-        enabled: !root.landscape
+        enabled: !root.landscape && !root.covered
         xAxis.enabled: false
         yAxis.enabled: true
         dragThreshold: 22
