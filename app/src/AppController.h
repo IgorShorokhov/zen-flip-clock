@@ -9,6 +9,7 @@
 #include "SoundEngine.h"
 #include "StopwatchEngine.h"
 #include "ThemeManager.h"
+#include "Updater.h"
 #include "XmlConfigStore.h"
 
 #include <QDate>
@@ -92,6 +93,15 @@ class AppController : public QObject {
     Q_PROPERTY(QString syncState READ syncState NOTIFY linkChanged)
     Q_PROPERTY(QString syncMessage READ syncMessage NOTIFY linkChanged)
 
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateChanged)
+    Q_PROPERTY(QString updateVersion READ updateVersion NOTIFY updateChanged)
+    Q_PROPERTY(QString updateNotes READ updateNotes NOTIFY updateChanged)
+    Q_PROPERTY(QString updateState READ updateState NOTIFY updateChanged)
+    Q_PROPERTY(QString updateMessage READ updateMessage NOTIFY updateChanged)
+    Q_PROPERTY(qreal updateProgress READ updateProgress NOTIFY updateChanged)
+    Q_PROPERTY(QVariantMap safeArea READ safeArea NOTIFY safeAreaChanged)
+
 public:
     explicit AppController(const QString& dataDir = QString(), QObject* parent = nullptr);
 
@@ -173,6 +183,15 @@ public:
     QString syncState() const;
     QString syncMessage() const;
 
+    QString appVersion() const;
+    bool updateAvailable() const;
+    QString updateVersion() const;
+    QString updateNotes() const;
+    QString updateState() const;
+    QString updateMessage() const;
+    qreal updateProgress() const;
+    QVariantMap safeArea() const;
+
     Q_INVOKABLE void togglePomodoro();
     Q_INVOKABLE void resetPomodoro();
     Q_INVOKABLE void skipPomodoroPhase();
@@ -211,12 +230,17 @@ public:
     Q_INVOKABLE void unpair();
     Q_INVOKABLE void syncPlanNow();
 
+    Q_INVOKABLE void checkUpdate();
+    Q_INVOKABLE void installUpdate();
+    Q_INVOKABLE void refreshSafeArea();
+    void watchSafeArea();
+
     Q_INVOKABLE void playFlipSound();
     Q_INVOKABLE void playChime();
     Q_INVOKABLE void setTheme(const QString& themeId);
     Q_INVOKABLE bool exportXml(const QString& path);
     Q_INVOKABLE bool importXml(const QString& path);
-    Q_INVOKABLE void setScreenshotState(int viewIndex, bool settingsOpen, bool triggerFlip);
+    Q_INVOKABLE void setScreenshotState(int viewIndex, const QString& scene, bool triggerFlip);
 
     void populateDemoDataIfEmpty();
 
@@ -235,11 +259,14 @@ signals:
     void syncingCalendarsChanged();
     void chatChanged();
     void linkChanged();
+    void updateChanged();
+    void updateFound(const QString& version);
+    void safeAreaChanged();
     void toastRequested(const QString& message, const QString& kind);
     void hourChimed();
     void pomodoroPhaseFinished(const QString& phase);
     void forceFlipRequested();
-    void screenshotStateChanged(int viewIndex, bool settingsOpen);
+    void screenshotStateChanged(int viewIndex, const QString& scene);
 
 private:
     void saveSettingsAndNotify();
@@ -261,6 +288,10 @@ private:
     PlannerStore m_planner;
     PlannerApiClient m_api;
     PlanSync m_sync;
+    Updater m_updater;
+    QVariantMap m_safeArea;
+    QTimer m_safeAreaTimer;
+    int m_safeAreaChecks = 0;
 
     QVariantList m_todayStages;
     QVariantMap m_stage;

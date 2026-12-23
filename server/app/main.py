@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .agent import BaseAgentDispatcher, ProviderError, build_dispatcher, build_prompts
@@ -18,6 +18,7 @@ from .db import Database, effective_limits
 from .linkpage import render as render_link_page
 from .limits import LimitExceeded, LimitManager, estimate_tokens
 from .planstore import LinkError, PlanError, PlanStore
+from .releases import MEDIA_TYPES, PLATFORMS, Releases
 from .schemas import (
     HealthResponse,
     MeResponse,
@@ -143,6 +144,7 @@ def create_app(
     cfg = settings or load_settings()
     db = Database(cfg.db_path)
     plans = PlanStore(db)
+    releases = Releases(cfg.releases_dir or cfg.db_path.parent / "releases")
     limiter = LimitManager(db, cfg)
     recent: dict[str, deque[float]] = defaultdict(deque)
     waiting: dict[str, int] = defaultdict(int)
@@ -275,6 +277,27 @@ def create_app(
             return plans.undo(auth["person"]["id"], edit_id[:40])
         except PlanError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
+
+    @app.get("/v1/app/latest")
+    def app_latest() -> dict[str, Any]:
+        release = releases.latest()
+        if release is None:
+            raise HTTPException(status_code=404, detail="Обновлений пока нет")
+        return release
+
+    @app.api_route("/v1/app/files/{name}", methods=["GET", "HEAD"])
+    def app_file(name: str) -> FileResponse:
+        path = releases.file(name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="Такого файла нет")
+        return FileResponse(path, media_type=MEDIA_TYPES[path.suffix], filename=path.name)
+
+    @app.api_route("/v1/app/get/{platform}", methods=["GET", "HEAD"])
+    def app_get(platform: str) -> RedirectResponse:
+        name = releases.file_for(platform) if platform in PLATFORMS else None
+        if name is None:
+            raise HTTPException(status_code=404, detail="Для этой системы файла нет")
+        return RedirectResponse(f"../files/{name}", status_code=302)
 
     @app.get("/v1/health", response_model=HealthResponse)
     async def health() -> HealthResponse:

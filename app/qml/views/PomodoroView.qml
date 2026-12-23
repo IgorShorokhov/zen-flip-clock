@@ -5,22 +5,28 @@ Item {
     id: root
 
     required property var theme
+    property real shown: 1
+    property real insetLeft: 0
+    property real insetTop: 0
+    property real insetRight: 0
+    property real insetBottom: 0
+    property bool badge: false
     signal settingsRequested()
 
     property bool revealed: false
-    property real shown: controlsVisible ? 1.0 : 0.0
 
     readonly property bool landscape: width > height
     readonly property bool controlsVisible: !app.pomodoroRunning || revealed
     readonly property color phaseColor: theme.phaseColor(app.pomodoroPhase)
     readonly property string phaseName: {
         if (app.pomodoroPhase === "short_break")
-            return "Short Break"
+            return "Короткий перерыв"
         if (app.pomodoroPhase === "long_break")
-            return "Long Break"
-        return "Focus"
+            return "Длинный перерыв"
+        return "Фокус"
     }
-    readonly property string roundText: app.pomodoroRound + "/" + app.pomodoroRoundsTotal
+    readonly property string roundText: app.pomodoroRound + " из " + app.pomodoroRoundsTotal
+    readonly property real gap: landscape ? 12 : 16
 
     function triggerFlip() {
         face.triggerFlip()
@@ -29,10 +35,6 @@ Item {
     function reveal() {
         revealed = true
         hideTimer.restart()
-    }
-
-    Behavior on shown {
-        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
     }
 
     Timer {
@@ -76,45 +78,37 @@ Item {
         }
     }
 
-    Item {
-        id: header
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: 24
-        anchors.leftMargin: 26
-        anchors.rightMargin: 26
-        height: 28
+    TopBar {
+        id: topBar
         visible: !root.landscape
+        x: 16
+        y: root.insetTop
+        width: root.width - 32
+        theme: root.theme
+        title: root.phaseName
+        titleColor: root.phaseColor
+        gearVisible: root.shown > 0.5
+        badge: root.badge
+        onSettingsRequested: root.settingsRequested()
 
-        Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.phaseName
-            color: root.phaseColor
-            font.family: root.theme.fontFamily
-            font.pixelSize: 19
-            font.weight: Font.Medium
-        }
-
-        Text {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+        AppText {
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            theme: root.theme
+            role: "titleMedium"
+            digits: true
             text: root.roundText
-            color: root.theme.muted
-            font.family: root.theme.fontFamily
-            font.pixelSize: 19
-            font.weight: Font.Medium
-            font.features: ({ "tnum": 1 })
+            color: root.theme.textOnSurfaceVariant
+            transform: Translate { x: 48 * (1 - root.shown) }
         }
     }
 
     FlipClockFace {
         id: face
-        x: root.landscape ? 20 : 16
-        y: root.landscape ? 18 : 66
-        width: root.width - x * 2 - (root.landscape ? root.shown * (controls.width + 14) : 0)
-        height: rounds.y - y - (root.landscape ? 12 : 20)
+        x: root.insetLeft + root.gap
+        y: root.landscape ? root.insetTop + 12 : topBar.y + topBar.height
+        width: root.width - x - root.insetRight - root.gap
+            - (root.landscape ? root.shown * (controls.width + root.gap) : 0)
+        height: rounds.y - y - 12
         theme: root.theme
         hourText: app.pomodoroMinuteText
         minuteText: app.pomodoroSecondText
@@ -124,49 +118,44 @@ Item {
 
     Row {
         id: rounds
-        x: root.landscape ? 20 : 16
-        y: root.height - (root.landscape ? 38 : 72 + root.shown * 96)
-        width: root.width - x * 2
-        height: 8
-        spacing: 8
+        x: face.x
+        y: root.height - root.insetBottom - height - (root.landscape ? 12 : 16 + root.shown * (controls.height + 12))
+        width: root.landscape ? root.width - x - root.insetRight - root.gap : root.width - x * 2
+        height: 14
+        spacing: 6
 
         Repeater {
             model: Math.max(1, app.pomodoroRoundsTotal)
 
-            Rectangle {
-                id: segment
+            WaveProgress {
                 required property int index
                 readonly property bool current: index === app.pomodoroRound - 1
                 width: (rounds.width - rounds.spacing * (app.pomodoroRoundsTotal - 1)) / Math.max(1, app.pomodoroRoundsTotal)
                 height: rounds.height
-                radius: height / 2
-                color: index < app.pomodoroRound - 1 ? root.theme.alpha(root.theme.phaseWork, 0.5) : root.theme.track
-
-                Rectangle {
-                    visible: segment.current && width > 0
-                    width: Math.max(app.pomodoroProgress > 0 ? height : 0, parent.width * app.pomodoroProgress)
-                    height: parent.height
-                    radius: height / 2
-                    color: root.phaseColor
-                }
+                value: index < app.pomodoroRound - 1 ? 1 : (current ? app.pomodoroProgress : 0)
+                wavy: current && app.pomodoroRunning
+                tone: current ? root.phaseColor : root.theme.phaseWork
+                rest: root.theme.track
             }
         }
     }
 
-    TimerControls {
+    ButtonGroup {
         id: controls
         theme: root.theme
         vertical: root.landscape
         running: app.pomodoroRunning
         accent: root.phaseColor
-        thirdIcon: "skip"
-        thirdLabel: "Skip"
+        accentText: app.pomodoroPhase === "work" ? root.theme.textOnPrimary : (root.theme.isDark ? "#101418" : "#FFFFFF")
+        thirdIcon: "skip_fill"
+        thirdLabel: "Дальше"
         visible: root.shown > 0.01
         enabled: root.controlsVisible
         opacity: root.shown
-        x: root.landscape ? root.width - 20 - width * root.shown : (root.width - width) / 2
-        y: root.landscape ? face.y : root.height - 64 - 72 * root.shown
-        height: root.landscape ? face.height : 72
+        width: root.landscape ? 96 : root.width - 32
+        height: root.landscape ? face.height : 96
+        x: root.landscape ? root.width - root.insetRight - (12 + width) * root.shown : 16
+        y: root.landscape ? face.y : root.height - root.insetBottom - (16 + height) * root.shown
         onResetClicked: app.resetPomodoro()
         onPlayClicked: app.togglePomodoro()
         onThirdClicked: {

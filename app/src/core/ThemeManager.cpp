@@ -90,6 +90,33 @@ bool ThemeManager::setTheme(const QString& id) {
     return true;
 }
 
+void ThemeManager::setSystemPalette(const QVariantMap& roles) {
+    static const QString kId = QStringLiteral("wallpaper");
+    if (!roles.contains(QStringLiteral("primary")) || m_themes.isEmpty()) {
+        return;
+    }
+    QVariantMap theme = findTheme(QStringLiteral("amoled"));
+    if (theme.isEmpty()) {
+        return;
+    }
+    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+        theme.insert(it.key(), it.value());
+    }
+    theme.insert(QStringLiteral("id"), kId);
+    theme.insert(QStringLiteral("name"), QStringLiteral("Из обоев"));
+    theme.insert(QStringLiteral("accent"), roles.value(QStringLiteral("primary")));
+    theme.insert(QStringLiteral("muted"), roles.value(QStringLiteral("onSurfaceVariant")));
+    const QVariantMap old = findTheme(kId);
+    if (old == theme) {
+        return;
+    }
+    if (!old.isEmpty()) {
+        m_themes.removeFirst();
+    }
+    m_themes.prepend(theme);
+    emit themeChanged();
+}
+
 bool ThemeManager::loadFromXmlFile(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {

@@ -3,22 +3,28 @@ import QtQuick
 Item {
     id: root
 
+    required property var theme
     property bool opened: false
-    property real maxSheetHeight: Math.round(height * 0.88)
-    property color sheetColor: "#141418"
-    property color borderColor: "#23232A"
-    property color handleColor: "#787882"
-    property color backdropColor: Qt.rgba(0, 0, 0, 0.68)
+    property bool fitContent: false
+    property real contentHeight: 0
+    property real safeTop: 0
+    property real safeBottom: 0
+    property real safeSide: 0
+    property real maxSheetWidth: 640
     default property alias contentData: bodyContainer.data
 
     property real _dragOffset: 0
     property bool _dragging: false
 
-    readonly property real _sheetH: Math.min(maxSheetHeight, Math.max(260, height - 36))
+    readonly property real _maxH: height - safeTop - (height > width ? 56 : 8)
+    readonly property real _sheetH: fitContent
+        ? Math.min(_maxH, contentHeight + grabZone.height + safeBottom)
+        : _maxH
     readonly property real _closedY: height
     readonly property real _openY: height - _sheetH
 
     visible: opened || panel.y < height - 1
+    enabled: opened
 
     function open() {
         _dragOffset = 0
@@ -40,7 +46,7 @@ Item {
     Rectangle {
         id: backdrop
         anchors.fill: parent
-        color: root.backdropColor
+        color: root.theme.scrim
         opacity: {
             var span = Math.max(1, root._sheetH)
             var vis = 1.0 - Math.max(0, Math.min(1, (panel.y - root._openY) / span))
@@ -56,18 +62,20 @@ Item {
 
     Rectangle {
         id: panel
-        width: Math.min(parent.width, 640)
+        width: Math.min(parent.width - root.safeSide * 2, root.maxSheetWidth)
         height: root._sheetH + 40
         anchors.horizontalCenter: parent.horizontalCenter
         y: (root.opened ? root._openY : root._closedY) + root._dragOffset
-        radius: 26
-        color: root.sheetColor
-        border.color: root.borderColor
-        border.width: 1
+        radius: root.theme.cornerXl
+        color: root.theme.containerLow
 
         Behavior on y {
             enabled: !root._dragging
-            NumberAnimation { duration: 340; easing.type: Easing.OutQuint }
+            NumberAnimation {
+                duration: root.opened ? 420 : 240
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: root.opened ? root.theme.emphasized : root.theme.emphasizedExit
+            }
         }
 
         Item {
@@ -75,20 +83,21 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 36
+            height: 28
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 56
-                height: 5
-                radius: 2.5
-                color: root.handleColor
-                opacity: 0.45
+                width: 32
+                height: 4
+                radius: 2
+                color: root.theme.textOnSurfaceVariant
+                opacity: 0.6
             }
 
             MouseArea {
                 id: dragArea
                 anchors.fill: parent
+                anchors.bottomMargin: -12
                 property real startY: 0
                 property real lastY: 0
                 property real velocity: 0
@@ -131,13 +140,18 @@ Item {
             }
         }
 
+        MouseArea {
+            anchors.fill: parent
+            z: -1
+        }
+
         Item {
             id: bodyContainer
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: grabZone.bottom
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 40
+            anchors.bottomMargin: 40 + root.safeBottom
             clip: true
         }
     }

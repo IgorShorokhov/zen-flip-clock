@@ -23,7 +23,7 @@ All application backend logic is pure C++20 with Qt 6. QML handles rendering, GP
 - `keepScreenOn` (bool, default `true`)
 - `ambientDim` (qreal, `0.0..0.7`, default `0.0`)
 - `themeId` (QString, default `"amoled"`)
-- `availableThemes` (QVariantList of `{id, name, bg, cardTop, cardBottom, cardBorder, text, muted, accent, danger}`)
+- `availableThemes` (QVariantList of `{id, name, bg, cardTop, cardBottom, cardBorder, text, muted, accent, danger}` plus Material 3 roles `primary`, `onPrimary`, `surfaceContainer`, ...); on Android 12+ the first one is `wallpaper` with the system palette
 - `theme` (QVariantMap of active theme colors)
 - `pomodoroWorkMin` (int, default `25`)
 - `pomodoroShortBreakMin` (int, default `5`)
@@ -98,8 +98,19 @@ Block categories: `deep`, `study`, `meeting`, `sport`, `health`, `routine`, `res
 ### Audio, XML & Utility methods
 - `playFlipSound()`, `playChime()`, `setTheme(QString themeId)`
 - `exportXml(QString path)` (bool), `importXml(QString path)` (bool)
-- `setScreenshotState(int viewIndex, bool settingsOpen, bool triggerFlip)` — helper for headless visual verification (also invocable from CLI `--screenshot-dir`)
+- `setScreenshotState(int viewIndex, QString scene, bool triggerFlip)` — helper for headless visual verification (also invocable from CLI `--screenshot-dir`)
 - Signals: `settingsChanged()`, `toastRequested(QString message, QString kind)`, `hourChimed()`, `pomodoroPhaseFinished(QString phase)`, `forceFlipRequested()`
+
+### Screen and updates
+- `safeArea` (QVariantMap `{left, top, right, bottom, bar, keyboard}`, dp): cutouts, system bar height and the on-screen keyboard; empty on desktop
+- `appVersion`, `updateAvailable`, `updateVersion`, `updateNotes`, `updateState` (`"idle" | "checking" | "available" | "downloading" | "permission" | "installing" | "error"`), `updateMessage`, `updateProgress`
+- `checkUpdate()`, `installUpdate()`, signal `updateFound(QString version)`
+- Logic: `app/src/core/Updater.*`; Android side: `app/src/core/Platform.*` and `app/android/src/io/zenflip/app/Device.java`
+
+## QML layout
+- `Main.qml`: pager with 7 pages (`Stopwatch`, `Clock`, `Pomodoro`, `Now`, `Day`, `Tasks`, `Chat`), navigation bar or rail, sheets, snackbar. Pages get `insetLeft/Top/Right/Bottom` and never look at the bars themselves.
+- `Theme.qml`: colour roles, type scale, corners, motion curves. Text roles are called `textOnSurface`, `textOnPrimary` and so on: QML reads names like `onSurface` as signal handlers and returns nothing for them.
+- `components/`: `AppText`, `AppButton`, `AppField`, `ListRow`, `Segments`, `SheetDrawer` and others; screens use only these, without own fonts or colours.
 
 ## Planner API Server Contract (HTTPS JSON, Bearer token)
 - `GET /v1/health` -> `{"ok": true, "default_model": "gemini-helium", "fallback_model": "claude-sonnet-5-5"}` (no auth, no internals)
@@ -110,6 +121,8 @@ Block categories: `deep`, `study`, `meeting`, `sport`, `health`, `routine`, `res
 - `GET /v1/changes?since=12` (Bearer key) -> `{"rev"}`, answers as soon as the plan changes or after 25 s
 - `POST /v1/edits/{id}/undo` (Bearer key)
 - `GET /v1/me` (Bearer key) -> `{"key_id": "...", "label": "...", "status": "active", "requests_today": 3, "requests_limit_day": 120, "tokens_today": 4200, "tokens_limit_day": 150000}`
+- `GET /v1/app/latest` -> `{"version", "notes", "files": {"android|macos|windows": {"name", "sha256", "size"}}}`, 404 when nothing is published (no auth)
+- `GET /v1/app/files/{name}` -> the file; `GET /v1/app/get/{android|macos|windows}` -> redirect to the current file (no auth)
 - `POST /v1/plan` (Bearer key)
   - Request JSON:
     ```json

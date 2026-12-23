@@ -19,6 +19,8 @@ add_library(zenflip_core STATIC
     src/core/PlannerApiClient.cpp
     src/core/PlanSync.h
     src/core/PlanSync.cpp
+    src/core/Updater.h
+    src/core/Updater.cpp
     src/core/Platform.h
     src/core/Platform.cpp
     src/core/StageTimeline.h
@@ -35,6 +37,11 @@ target_link_libraries(zenflip_core PUBLIC
     Qt6::Gui
     Qt6::Network
 )
+
+set(ZENFLIP_UPDATE_SERVER "" CACHE STRING "Server that gives updates to an app without a paired planner")
+if(ZENFLIP_UPDATE_SERVER)
+    target_compile_definitions(zenflip_core PRIVATE ZENFLIP_UPDATE_SERVER="${ZENFLIP_UPDATE_SERVER}")
+endif()
 
 if(Qt6Multimedia_FOUND)
     target_link_libraries(zenflip_core PUBLIC Qt6::Multimedia)
@@ -63,14 +70,17 @@ qt_add_executable(ZenFlip
     ${ZENFLIP_APP_SOURCES}
 )
 
+target_compile_definitions(ZenFlip PRIVATE ZENFLIP_VERSION="${PROJECT_VERSION}")
+
 if(ANDROID)
+    math(EXPR ZENFLIP_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
     set_target_properties(ZenFlip PROPERTIES
         QT_ANDROID_PACKAGE_NAME "io.zenflip.app"
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_COMPILE_SDK_VERSION 34
-        QT_ANDROID_VERSION_CODE 4
-        QT_ANDROID_VERSION_NAME "1.2.0"
+        QT_ANDROID_VERSION_CODE ${ZENFLIP_VERSION_CODE}
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_QML_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/qml"
     )
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/android")

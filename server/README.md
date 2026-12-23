@@ -42,6 +42,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 Key variables:
 - `ZFC_KEY_PEPPER`: required random secret (at least 32 characters)
 - `ZFC_DB_PATH`: SQLite path (example: `./data/zfc_planner.db`)
+- `ZFC_RELEASES_DIR`: folder with published app versions (default: `releases` next to the database)
 - `ZFC_AGENT_BACKEND`: `live` or `mock`
 - `ZFC_FALLBACK_PROVIDER`: `claude` or `agy`
 - `ZFC_GLOBAL_BUDGET_USD_DAY`: global daily budget cap in USD
@@ -79,6 +80,17 @@ python -m app.admin audit --limit 20
 
 Tools: `plan_get`, `plan_change`, `plan_undo`, `plan_history`, `planner_link`, `planner_devices`, `planner_device_remove`. Changes apply at once, an open app shows them within seconds, the person can undo them in the app. A link from `planner_link` pairs a phone with the plan of that account. Only the owner's account can make a link for a friend without an account (`friend`) and sees the phones of everyone in `planner_devices`; other accounts see and disconnect only their own phones.
 
+## App updates
+
+The apps paired with this server ask it for new versions. Publish one after the build, for any set of platforms:
+
+```bash
+python -m app.releases 1.3.0 --dir /var/lib/zfc-planner/releases --notes "Новый вид" \
+  android=ZenFlip-arm64-v8a.apk macos=ZenFlip-macos-arm64.dmg windows=ZenFlip-Setup.exe
+```
+
+The command copies the files, counts SHA-256 and switches `latest.json` last, so an app never sees half a release. It keeps the current and the previous version and refuses an older one without `--force`. The APK must be signed with the same key as the installed app, or Android will not update it. For the first install give people the link `<server>/v1/app/get/android`.
+
 ## Running
 
 ```bash
@@ -95,6 +107,7 @@ Example systemd unit and Caddy config templates are in `deploy/`:
 - `GET /v1/me` (Bearer token)
 - `POST /v1/plan` (Bearer token)
 - `GET /link`, `POST /v1/pair` (no auth, one-time token)
+- `GET /v1/app/latest`, `GET /v1/app/files/{name}`, `GET /v1/app/get/{platform}` (no auth)
 - `POST /v1/unpair`, `POST /v1/sync`, `GET /v1/changes`, `POST /v1/edits/{id}/undo` (Bearer token)
 
 Clients cannot choose the model, provider, system prompt, or quota limits.

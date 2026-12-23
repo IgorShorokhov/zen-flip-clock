@@ -1,5 +1,7 @@
 #include "ClockEngine.h"
 
+#include "Platform.h"
+
 #include <QDir>
 #include <QFile>
 #include <array>
@@ -181,7 +183,11 @@ void ClockEngine::updateBattery() {
     int percent = -1;
     bool charging = false;
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_ANDROID)
+    const platform::Battery state = platform::battery();
+    percent = state.percent;
+    charging = state.charging;
+#elif defined(Q_OS_LINUX)
     QDir psDir(QStringLiteral("/sys/class/power_supply"));
     if (psDir.exists()) {
         const QStringList entries = psDir.entryList(QStringList{QStringLiteral("BAT*")}, QDir::Dirs | QDir::NoDotAndDotDot);

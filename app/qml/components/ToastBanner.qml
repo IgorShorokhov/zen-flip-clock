@@ -3,47 +3,36 @@ import QtQuick
 Item {
     id: root
 
+    required property var theme
     property string message: ""
     property string kind: "info"
+    property string actionText: ""
     property bool showing: false
-    property color bgColor: "#141418"
-    property color borderColor: "#23232A"
-    property color textColor: "#F2F2F0"
-    property color accentColor: "#8EA4FF"
-    property color dangerColor: "#D46A6A"
-    property color successColor: "#82C28F"
-    property string fontFamily: ""
+    property var _action: null
+    property real maxWidth: 560
 
-    implicitHeight: pill.height
-    implicitWidth: Math.min(parent ? parent.width - 32 : 340, pill.width)
-    width: pill.width
-    height: pill.height
+    width: Math.min(maxWidth, row.implicitWidth + 28)
+    height: Math.max(48, messageText.height + 24)
     visible: opacity > 0.01
-    opacity: showing ? 1.0 : 0.0
-
-    readonly property color iconColor: {
-        if (kind === "error" || kind === "danger")
-            return dangerColor
-        if (kind === "success" || kind === "ok")
-            return successColor
-        return accentColor
-    }
+    opacity: showing ? 1 : 0
 
     readonly property string iconName: {
         if (kind === "error" || kind === "danger")
-            return "close"
+            return "info"
         if (kind === "success" || kind === "ok")
             return "check"
-        return "spark"
+        return ""
     }
 
-    function show(msg, toastKind, durationMs) {
+    function show(msg, toastKind, durationMs, action, onAction) {
         if (!msg || msg === "")
             return
         message = msg
-        kind = (toastKind !== undefined && toastKind !== "") ? toastKind : "info"
+        kind = toastKind ? toastKind : "info"
+        actionText = action ? action : ""
+        _action = onAction ? onAction : null
         showing = true
-        hideTimer.interval = (durationMs !== undefined && durationMs > 0) ? durationMs : Math.max(2800, 1200 + msg.length * 55)
+        hideTimer.interval = durationMs > 0 ? durationMs : Math.max(actionText !== "" ? 7000 : 2800, 1200 + msg.length * 55)
         hideTimer.restart()
     }
 
@@ -53,61 +42,76 @@ Item {
     }
 
     transform: Translate {
-        y: root.showing ? 0 : -14
+        y: root.showing ? 0 : 24
         Behavior on y {
-            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: root.theme.emphasized }
         }
     }
 
     Behavior on opacity {
-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
     }
 
     Timer {
         id: hideTimer
-        repeat: false
         onTriggered: root.showing = false
     }
 
     Rectangle {
-        id: pill
-        height: Math.max(56, messageText.height + 26)
-        width: row.implicitWidth + 40
-        radius: 28
-        color: root.bgColor
-        border.color: root.borderColor
-        border.width: 1
-
-        Row {
-            id: row
-            anchors.centerIn: parent
-            spacing: 12
-
-            AmbientIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: root.iconName
-                size: 24
-                color: root.iconColor
-            }
-
-            Text {
-                id: messageText
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.message
-                color: root.textColor
-                font.family: root.fontFamily
-                font.pixelSize: 17
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                width: Math.min(implicitWidth, root.parent ? Math.min(root.parent.width, 640) - 108 : 260)
-            }
-        }
+        anchors.fill: parent
+        radius: root.theme.cornerXs
+        color: root.theme.inverseSurface
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: root.message
 
         MouseArea {
             anchors.fill: parent
             onClicked: root.dismiss()
+        }
+
+        Row {
+            id: row
+            x: 16
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 12
+
+            AmbientIcon {
+                visible: root.iconName !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                name: root.iconName
+                size: 20
+                color: root.theme.inverseOnSurface
+            }
+
+            AppText {
+                id: messageText
+                anchors.verticalCenter: parent.verticalCenter
+                theme: root.theme
+                role: "bodyMedium"
+                text: root.message
+                color: root.theme.inverseOnSurface
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, root.maxWidth - 32 - (root.iconName !== "" ? 32 : 0) - (action.visible ? action.width + 12 : 0))
+            }
+
+            AppButton {
+                id: action
+                visible: root.actionText !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                theme: root.theme
+                height: 40
+                sidePadding: 12
+                text: root.actionText
+                content: root.theme.inversePrimary
+                onClicked: {
+                    var run = root._action
+                    root.dismiss()
+                    if (run)
+                        run()
+                }
+            }
         }
     }
 }

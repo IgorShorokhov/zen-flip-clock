@@ -5,11 +5,18 @@ Item {
     id: root
 
     required property var theme
+    property real insetLeft: 0
+    property real insetTop: 0
+    property real insetRight: 0
+    property real insetBottom: 0
+    property bool badge: false
     signal settingsRequested()
 
     readonly property bool landscape: width > height
-    readonly property bool hasLaps: app.stopwatchLaps && app.stopwatchLaps.length > 0
-    readonly property real lapsWidth: landscape && hasLaps ? Math.min(250, width * 0.28) : 0
+    readonly property var laps: app.stopwatchLaps || []
+    readonly property bool hasLaps: laps.length > 0
+    readonly property real lapsWidth: landscape && hasLaps ? Math.min(224, width * 0.27) : 0
+    readonly property real gap: landscape ? 12 : 16
 
     function triggerFlip() {
         face.triggerFlip()
@@ -31,27 +38,39 @@ Item {
         }
     }
 
+    TopBar {
+        id: topBar
+        visible: !root.landscape
+        x: 16
+        y: root.insetTop
+        width: root.width - 32
+        theme: root.theme
+        title: root.hasLaps ? "Круг " + (root.laps.length + 1) : "Секундомер"
+        badge: root.badge
+        onSettingsRequested: root.settingsRequested()
+    }
+
     FlipClockFace {
         id: face
-        x: root.landscape ? 20 : 16
-        y: root.landscape ? 18 : 28
+        x: root.insetLeft + root.gap
+        y: root.landscape ? root.insetTop + 12 : topBar.y + topBar.height
         width: root.landscape
-            ? controls.x - x - 14 - (root.lapsWidth > 0 ? root.lapsWidth + 14 : 0)
+            ? controls.x - x - root.gap - (root.lapsWidth > 0 ? root.lapsWidth + root.gap : 0)
             : root.width - x * 2
         height: {
             if (root.landscape)
-                return root.height - y - 26
+                return root.height - y - root.insetBottom - 12
             if (root.hasLaps)
-                return Math.round(width * 0.62)
-            return controls.y - y - 24
+                return Math.round(width * 0.64)
+            return controls.y - y - 16
         }
         theme: root.theme
         forceHorizontal: root.landscape || root.hasLaps
         hourText: app.stopwatchMinuteText
         minuteText: app.stopwatchSecondText
         sideLabel: "." + app.stopwatchCentiText
-        sideLabelColor: app.stopwatchRunning ? root.theme.accent : root.theme.muted
-        sideLabelSize: Math.max(22, Math.round(cardH * 0.095))
+        sideLabelColor: app.stopwatchRunning ? root.theme.primary : root.theme.textOnSurfaceVariant
+        sideLabelSize: Math.max(14, Math.min(cardW * 0.17, cardH * 0.095))
 
         TapHandler {
             onTapped: app.toggleStopwatch()
@@ -62,71 +81,66 @@ Item {
     ListView {
         id: lapsList
         visible: root.hasLaps
-        x: root.landscape ? face.x + face.width + 14 : 16
-        y: root.landscape ? 18 : face.y + face.height + 16
+        x: root.landscape ? face.x + face.width + root.gap : 16
+        y: root.landscape ? face.y : face.y + face.height + 16
         width: root.landscape ? root.lapsWidth : root.width - 32
         height: root.landscape ? face.height : controls.y - y - 16
         clip: true
-        spacing: 8
-        model: app.stopwatchLaps
-        onCountChanged: positionViewAtEnd()
+        spacing: 2
+        model: root.laps.length
 
-        delegate: Rectangle {
-            required property var modelData
+        onCountChanged: positionViewAtBeginning()
+
+        delegate: ListRow {
+            required property int index
+            readonly property var lap: root.laps[root.laps.length - 1 - index] || ({})
             width: lapsList.width
-            height: 56
-            radius: 16
-            color: root.theme.cardTop
+            height: root.landscape ? 60 : 56
+            theme: root.theme
+            first: index === 0
+            last: index === root.laps.length - 1
+            title: root.landscape ? "+" + (lap.lapText || "") : "Круг " + (lap.index || "")
+            note: root.landscape ? "Круг " + (lap.index || "") : ""
 
-            Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 18
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.index
-                color: root.theme.muted
-                font.family: root.theme.fontFamily
-                font.pixelSize: 17
-            }
-
-            Text {
-                anchors.right: root.landscape ? parent.right : undefined
-                anchors.rightMargin: 18
-                anchors.horizontalCenter: root.landscape ? undefined : parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-                text: "+" + modelData.lapText
-                color: root.theme.accent
-                font.family: root.theme.fontFamily
-                font.pixelSize: 18
-                font.weight: Font.Medium
-                font.features: ({ "tnum": 1 })
-            }
-
-            Text {
+            AppText {
                 visible: !root.landscape
-                anchors.right: parent.right
-                anchors.rightMargin: 18
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.totalText
-                color: root.theme.text
-                font.family: root.theme.fontFamily
-                font.pixelSize: 18
-                font.features: ({ "tnum": 1 })
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                width: 96
+                horizontalAlignment: Text.AlignRight
+                theme: root.theme
+                role: "titleMedium"
+                digits: true
+                color: root.theme.primary
+                text: "+" + (parent && lap.lapText ? lap.lapText : "")
+            }
+
+            AppText {
+                visible: !root.landscape
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                width: 92
+                horizontalAlignment: Text.AlignRight
+                theme: root.theme
+                role: "bodyLarge"
+                digits: true
+                color: root.theme.textOnSurfaceVariant
+                text: lap.totalText || ""
             }
         }
     }
 
-    TimerControls {
+    ButtonGroup {
         id: controls
         theme: root.theme
         vertical: root.landscape
         running: app.stopwatchRunning
-        thirdIcon: "flag"
-        thirdLabel: "Lap"
+        thirdIcon: "flag_fill"
+        thirdLabel: "Круг"
         resetEnabled: app.stopwatchElapsedMs > 0 || root.hasLaps
         thirdEnabled: app.stopwatchRunning
-        x: root.landscape ? root.width - 20 - width : (root.width - width) / 2
-        y: root.landscape ? 18 : root.height - 136
-        height: root.landscape ? root.height - 18 - 26 : 72
+        x: root.landscape ? root.width - root.insetRight - 12 - width : 16
+        y: root.landscape ? face.y : root.height - root.insetBottom - 16 - height
+        width: root.landscape ? 96 : root.width - 32
+        height: root.landscape ? face.height : 96
         onResetClicked: app.resetStopwatch()
         onPlayClicked: app.toggleStopwatch()
         onThirdClicked: app.lapStopwatch()

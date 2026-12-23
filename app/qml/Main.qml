@@ -9,13 +9,50 @@ ApplicationWindow {
     width: 412
     height: 892
     minimumWidth: 320
-    minimumHeight: 460
+    minimumHeight: 320
     visible: true
     title: "ZenFlip"
     color: appTheme.bg
 
+    readonly property int pageStopwatch: 0
+    readonly property int pageClock: 1
+    readonly property int pagePomodoro: 2
+    readonly property int pageNow: 3
+    readonly property int pageDay: 4
+    readonly property int pageTasks: 5
+    readonly property int pageChat: 6
+
+    readonly property bool landscape: width > height
+    readonly property var safe: app.safeArea
+    readonly property real safeTop: safe.top || 0
+    readonly property real safeBottom: safe.bottom || 0
+    readonly property real safeLeft: safe.left || 0
+    readonly property real safeRight: safe.right || 0
+    readonly property real barBottom: Math.max(safeBottom, Math.min(24, safe.bar || 0))
+    readonly property real navSize: landscape ? 80 + safeLeft : 64 + barBottom
+    readonly property real navLeft: landscape ? navSize : 0
+    readonly property real navBottom: landscape ? safeBottom : navSize
+    readonly property real sheetBottom: Math.max(barBottom, keyboard)
+    property real keyboard: safe.keyboard || 0
+
+    Behavior on keyboard {
+        NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: appTheme.emphasized }
+    }
+
     property bool hudVisible: true
     property alias currentViewIndex: pager.currentIndex
+    readonly property bool chromeVisible: {
+        if (pager.currentIndex === pageClock)
+            return hudVisible
+        if (pager.currentIndex === pagePomodoro)
+            return pomodoroView.controlsVisible
+        return true
+    }
+    property real chrome: chromeVisible ? 1 : 0
+
+    Behavior on chrome {
+        NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: appTheme.emphasized }
+    }
 
     Theme {
         id: appTheme
@@ -24,15 +61,16 @@ ApplicationWindow {
 
     function showHudTemporarily() {
         hudVisible = true
-        if (pager.currentIndex === 1)
+        if (pager.currentIndex === pageClock)
             hudAutoHide.restart()
         else
             hudAutoHide.stop()
     }
 
-    function openSettings() {
+    function openSettings(section) {
         clockView.closePopups()
         dayView.closePopups()
+        settingsSheet.show(section || "")
         settingsDrawer.open()
     }
 
@@ -40,12 +78,16 @@ ApplicationWindow {
         settingsDrawer.close()
     }
 
+    function goTo(page) {
+        pager.currentIndex = page
+        showHudTemporarily()
+    }
+
     Timer {
         id: hudAutoHide
         interval: 3500
-        repeat: false
         onTriggered: {
-            if (pager.currentIndex === 1 && !settingsDrawer.opened && !clockView.quickMenuOpen)
+            if (pager.currentIndex === win.pageClock && !settingsDrawer.opened && !clockView.quickMenuOpen)
                 win.hudVisible = false
         }
     }
@@ -57,29 +99,43 @@ ApplicationWindow {
             toast.show(message, kind)
         }
 
+        function onUpdateFound(version) {
+            toast.show("Вышла версия " + version, "info", 12000, "Обновить", function() {
+                win.openSettings("update")
+                app.installUpdate()
+            })
+        }
+
         function onForceFlipRequested() {
-            if (pager.currentIndex === 1)
+            if (pager.currentIndex === win.pageClock)
                 clockView.triggerFlip()
-            else if (pager.currentIndex === 2)
+            else if (pager.currentIndex === win.pagePomodoro)
                 pomodoroView.triggerFlip()
-            else if (pager.currentIndex === 0)
+            else if (pager.currentIndex === win.pageStopwatch)
                 stopwatchView.triggerFlip()
         }
 
         function onPomodoroPhaseFinished(phase) {
-            var label = phase === "work" ? "Focus" : (phase === "short_break" ? "Break" : "Long Break")
-            toast.show(label, "success", 3200)
+            toast.show(phase === "work" ? "Фокус закончен, можно отдохнуть" : "Перерыв закончен", "success", 3200)
         }
 
-        function onScreenshotStateChanged(viewIndex, settingsOpen) {
+        function onScreenshotStateChanged(viewIndex, scene) {
             clockView.closePopups()
             dayView.closePopups()
             pager.currentIndex = Math.max(0, Math.min(pager.count - 1, viewIndex))
-            if (settingsOpen)
-                win.openSettings()
+            if (scene.indexOf("settings") === 0)
+                win.openSettings(scene.substring(9))
             else
                 win.closeSettings()
             win.showHudTemporarily()
+            if (scene === "bare")
+                win.hudVisible = false
+            if (scene === "editor")
+                dayView.openNewBlock()
+            if (scene === "quick")
+                clockView.quickMenuOpen = true
+            if (scene === "toast")
+                toast.show("Вышла версия 9.9.9", "info", 600, "Обновить")
         }
     }
 
@@ -88,21 +144,28 @@ ApplicationWindow {
         anchors.fill: parent
         focus: true
 
+        function goBack() {
+            if (app.pendingLinkHost !== "")
+                app.dismissPendingLink()
+            else if (settingsDrawer.opened)
+                settingsDrawer.close()
+            else if (dayView.editorOpen)
+                dayView.closePopups()
+            else if (clockView.quickMenuOpen)
+                clockView.closePopups()
+            else if (pager.currentIndex !== win.pageClock)
+                win.goTo(win.pageClock)
+            else
+                return false
+            return true
+        }
+
         Keys.onPressed: function(event) {
             var textEditing = win.activeFocusItem !== null
                 && (win.activeFocusItem instanceof TextInput || win.activeFocusItem instanceof TextEdit)
 
-            if (event.key === Qt.Key_Escape) {
-                if (settingsDrawer.opened) {
-                    settingsDrawer.close()
-                    event.accepted = true
-                } else if (dayView.editorOpen) {
-                    dayView.closePopups()
-                    event.accepted = true
-                } else if (clockView.quickMenuOpen) {
-                    clockView.closePopups()
-                    event.accepted = true
-                }
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+                event.accepted = goBack()
                 return
             }
 
@@ -111,32 +174,30 @@ ApplicationWindow {
 
             if (event.key === Qt.Key_Left) {
                 if (pager.currentIndex > 0)
-                    pager.currentIndex -= 1
-                win.showHudTemporarily()
+                    win.goTo(pager.currentIndex - 1)
                 event.accepted = true
             } else if (event.key === Qt.Key_Right) {
                 if (pager.currentIndex < pager.count - 1)
-                    pager.currentIndex += 1
-                win.showHudTemporarily()
+                    win.goTo(pager.currentIndex + 1)
                 event.accepted = true
             } else if (event.key === Qt.Key_Space) {
-                if (pager.currentIndex === 2) {
+                if (pager.currentIndex === win.pagePomodoro) {
                     app.togglePomodoro()
                     event.accepted = true
-                } else if (pager.currentIndex === 0) {
+                } else if (pager.currentIndex === win.pageStopwatch) {
                     app.toggleStopwatch()
                     event.accepted = true
                 }
             } else if (event.key === Qt.Key_R) {
-                if (pager.currentIndex === 2) {
+                if (pager.currentIndex === win.pagePomodoro) {
                     app.resetPomodoro()
                     event.accepted = true
-                } else if (pager.currentIndex === 0) {
+                } else if (pager.currentIndex === win.pageStopwatch) {
                     app.resetStopwatch()
                     event.accepted = true
                 }
             } else if (event.key === Qt.Key_L) {
-                if (pager.currentIndex === 0) {
+                if (pager.currentIndex === win.pageStopwatch) {
                     app.lapStopwatch()
                     event.accepted = true
                 }
@@ -152,13 +213,13 @@ ApplicationWindow {
         SwipeView {
             id: pager
             anchors.fill: parent
-            currentIndex: 1
+            currentIndex: win.pageClock
             interactive: !settingsDrawer.opened && !dayView.editorOpen
             clip: true
 
             onCurrentIndexChanged: {
                 clockView.closePopups()
-                if (currentIndex !== 4)
+                if (currentIndex !== win.pageDay)
                     dayView.closePopups()
                 else
                     Qt.callLater(dayView.showNow)
@@ -168,13 +229,24 @@ ApplicationWindow {
             StopwatchView {
                 id: stopwatchView
                 theme: appTheme
+                insetLeft: win.navLeft
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: win.navBottom
+                badge: app.updateAvailable
                 onSettingsRequested: win.openSettings()
             }
 
             ClockView {
                 id: clockView
                 theme: appTheme
+                chrome: win.chrome
+                insetLeft: win.landscape ? Math.max(win.safeLeft, win.navLeft * win.chrome) : 0
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: win.landscape ? win.safeBottom : Math.max(win.safeBottom, win.navBottom * win.chrome)
                 hudVisible: win.hudVisible
+                badge: app.updateAvailable
                 onHudToggleRequested: {
                     if (win.hudVisible) {
                         hudAutoHide.stop()
@@ -190,72 +262,89 @@ ApplicationWindow {
             PomodoroView {
                 id: pomodoroView
                 theme: appTheme
+                shown: win.pagePomodoro === pager.currentIndex ? win.chrome : (controlsVisible ? 1 : 0)
+                insetLeft: win.landscape ? Math.max(win.safeLeft, win.navLeft * shown) : 0
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: win.landscape ? win.safeBottom : Math.max(win.safeBottom, win.navBottom * shown)
+                badge: app.updateAvailable
                 onSettingsRequested: win.openSettings()
             }
 
             NowView {
                 theme: appTheme
+                insetLeft: win.navLeft
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: win.navBottom
+                badge: app.updateAvailable
                 onSettingsRequested: win.openSettings()
+                onTabPicked: function(index) { win.goTo(win.pageNow + index) }
+                onBlockRequested: {
+                    app.setSelectedDate(dayView.todayIso)
+                    win.goTo(win.pageDay)
+                    dayView.openNewBlock()
+                }
             }
 
             DayView {
                 id: dayView
                 theme: appTheme
+                insetLeft: win.navLeft
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: win.navBottom
+                badge: app.updateAvailable
                 onSettingsRequested: win.openSettings()
+                sheetHost: rootFocus
+                sheetSafeBottom: win.sheetBottom
+                sheetSafeSide: Math.max(win.safeLeft, win.safeRight)
+                onTabPicked: function(index) { win.goTo(win.pageNow + index) }
             }
 
-            PlannerChatView {
-                id: plannerView
+            TasksView {
                 theme: appTheme
-                onSettingsRequested: {
-                    settingsSheet.showPlanner()
-                    win.openSettings()
-                }
+                insetLeft: win.navLeft
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: Math.max(win.navBottom, win.keyboard)
+                badge: app.updateAvailable
+                onSettingsRequested: win.openSettings()
+                onTabPicked: function(index) { win.goTo(win.pageNow + index) }
+            }
+
+            ChatView {
+                theme: appTheme
+                insetLeft: win.navLeft
+                insetTop: win.safeTop
+                insetRight: win.safeRight
+                insetBottom: Math.max(win.navBottom, win.keyboard)
+                badge: app.updateAvailable
+                onSettingsRequested: function(section) { win.openSettings(section) }
             }
         }
 
-        Item {
-            id: bottomSwipeZone
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 44
-            z: 35
-            visible: !settingsDrawer.opened && !dayView.editorOpen
-
-            DragHandler {
-                target: null
-                xAxis.enabled: false
-                yAxis.enabled: true
-                dragThreshold: 12
-                onActiveChanged: {
-                    if (!active && translation.y < -28)
-                        win.openSettings()
-                }
-            }
-        }
-
-        GestureHint {
-            id: navHint
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: showHandle ? 8 : 3
-            z: 38
-            showHandle: win.height >= win.width
-            count: pager.count
-            currentIndex: pager.currentIndex
-            hudVisible: {
-                if (dayView.editorOpen)
-                    return false
-                if (pager.currentIndex === 1)
-                    return win.hudVisible
-                return pager.currentIndex !== 2 || pomodoroView.controlsVisible
-            }
-            activeColor: appTheme.text
-            inactiveColor: appTheme.muted
-            onPageSelected: function(idx) {
-                pager.currentIndex = idx
-                win.showHudTemporarily()
+        NavBar {
+            id: nav
+            theme: appTheme
+            rail: win.landscape
+            safeStart: win.landscape ? win.safeLeft : 0
+            safeEnd: win.landscape ? 0 : win.barBottom
+            badge: app.updateAvailable
+            width: win.landscape ? win.navSize : parent.width
+            height: win.landscape ? parent.height : win.navSize
+            x: win.landscape ? -width * (1 - win.chrome) : 0
+            y: win.landscape ? 0 : parent.height - height * win.chrome
+            visible: win.chrome > 0.01
+            z: 30
+            currentIndex: pager.currentIndex >= win.pageChat ? 4 : Math.min(3, pager.currentIndex)
+            onPicked: function(index) {
+                if (index === 4)
+                    win.goTo(win.pageChat)
+                else if (index < 3 || pager.currentIndex < win.pageNow || pager.currentIndex > win.pageTasks)
+                    win.goTo(index)
+                else
+                    win.showHudTemporarily()
             }
             onSettingsRequested: win.openSettings()
         }
@@ -273,10 +362,11 @@ ApplicationWindow {
             id: settingsDrawer
             anchors.fill: parent
             z: 60
-            sheetColor: appTheme.cardTop
-            borderColor: appTheme.cardBorder
-            handleColor: appTheme.muted
-            backdropColor: appTheme.backdrop
+            theme: appTheme
+            safeTop: win.safeTop
+            safeBottom: win.sheetBottom
+            safeSide: Math.max(win.safeLeft, win.safeRight)
+            maxSheetWidth: win.landscape ? 1040 : 640
 
             SettingsSheet {
                 id: settingsSheet
@@ -285,77 +375,77 @@ ApplicationWindow {
             }
         }
 
-        Rectangle {
+        SheetDrawer {
             id: linkPrompt
             anchors.fill: parent
             z: 70
-            visible: app.pendingLinkHost !== ""
-            color: appTheme.backdrop
+            theme: appTheme
+            safeBottom: win.sheetBottom
+            safeSide: Math.max(win.safeLeft, win.safeRight)
+            fitContent: true
+            contentHeight: promptCol.implicitHeight + 32
+            opened: app.pendingLinkHost !== ""
 
-            MouseArea {
-                anchors.fill: parent
+            property string host: ""
+
+            onOpenedChanged: {
+                if (opened)
+                    host = app.pendingLinkHost
+                else if (app.pendingLinkHost !== "")
+                    app.dismissPendingLink()
             }
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: Math.min(parent.width - 32, 460)
-                height: promptCol.implicitHeight + 48
-                radius: 26
-                color: appTheme.surfaceElevated
-                border.color: appTheme.cardBorder
-                border.width: 1
+            Connections {
+                target: app
+                function onLinkChanged() {
+                    linkPrompt.opened = app.pendingLinkHost !== ""
+                }
+            }
 
-                Column {
-                    id: promptCol
-                    anchors.left: parent.left
+            Column {
+                id: promptCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 24
+                anchors.topMargin: 8
+                spacing: 16
+
+                AppText {
+                    width: parent.width
+                    theme: appTheme
+                    role: "headlineSmall"
+                    wrapMode: Text.Wrap
+                    text: "Подключить планировщик?"
+                }
+
+                AppText {
+                    width: parent.width
+                    theme: appTheme
+                    role: "bodyLarge"
+                    wrapMode: Text.Wrap
+                    color: appTheme.textOnSurfaceVariant
+                    text: "План и задачи с этого телефона отправятся на сервер " + linkPrompt.host + "."
+                }
+
+                Row {
                     anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 24
-                    spacing: 16
+                    spacing: 8
 
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Подключить планировщик?"
-                        color: appTheme.text
-                        font.family: appTheme.fontFamily
-                        font.pixelSize: 22
-                        font.weight: Font.DemiBold
+                    AppButton {
+                        theme: appTheme
+                        kind: "text"
+                        height: 56
+                        text: "Отмена"
+                        onClicked: app.dismissPendingLink()
                     }
 
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        lineHeight: 1.25
-                        text: "План и задачи с этого телефона отправятся на сервер " + app.pendingLinkHost + "."
-                        color: appTheme.muted
-                        font.family: appTheme.fontFamily
-                        font.pixelSize: 17
-                    }
-
-                    Row {
-                        width: parent.width
-                        spacing: 12
-
-                        IconButton {
-                            implicitWidth: (parent.width - 12) / 2
-                            implicitHeight: 56
-                            text: "Отмена"
-                            fontFamily: appTheme.fontFamily
-                            fill: appTheme.cardBottom
-                            iconColor: appTheme.text
-                            onClicked: app.dismissPendingLink()
-                        }
-
-                        IconButton {
-                            implicitWidth: (parent.width - 12) / 2
-                            implicitHeight: 56
-                            text: "Подключить"
-                            fontFamily: appTheme.fontFamily
-                            fill: appTheme.accent
-                            iconColor: appTheme.onAccent
-                            onClicked: app.confirmPendingLink()
-                        }
+                    AppButton {
+                        theme: appTheme
+                        kind: "filled"
+                        height: 56
+                        text: "Подключить"
+                        onClicked: app.confirmPendingLink()
                     }
                 }
             }
@@ -363,21 +453,34 @@ ApplicationWindow {
 
         ToastBanner {
             id: toast
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: 22
+            theme: appTheme
+            readonly property bool overSheet: settingsDrawer.opened || dayView.editorOpen
+            readonly property real leftEdge: overSheet ? 0 : win.navLeft * win.chrome
+            readonly property real lift: {
+                if (overSheet)
+                    return win.sheetBottom
+                var page = pager.currentIndex
+                if (win.landscape)
+                    return Math.max(win.safeBottom, win.keyboard) + (page === win.pageChat ? 68 : 0)
+                var base = Math.max(win.safeBottom, win.navBottom * win.chrome, win.keyboard)
+                if (page === win.pageStopwatch)
+                    return base + 112
+                if (page === win.pagePomodoro)
+                    return base + 112 * win.chrome
+                return base + (page === win.pageDay || page === win.pageTasks || page === win.pageChat ? 72 : 0)
+            }
+            maxWidth: Math.min(560, parent.width - leftEdge - win.safeRight - 32)
+            x: leftEdge + (parent.width - leftEdge - width) / 2
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16 + lift
             z: 80
-            bgColor: appTheme.surfaceElevated
-            borderColor: appTheme.pillBorder
-            textColor: appTheme.text
-            accentColor: appTheme.accent
-            dangerColor: appTheme.danger
-            successColor: appTheme.success
-            fontFamily: appTheme.fontFamily
         }
     }
 
-    Component.onCompleted: {
-        showHudTemporarily()
+    onClosing: function(close) {
+        if (Qt.platform.os === "android" && rootFocus.goBack())
+            close.accepted = false
     }
+
+    Component.onCompleted: showHudTemporarily()
 }
