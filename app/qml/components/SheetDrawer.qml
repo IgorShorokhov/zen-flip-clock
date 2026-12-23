@@ -15,16 +15,32 @@ Item {
 
     property real _dragOffset: 0
     property bool _dragging: false
+    property real _shown: opened ? 1 : 0
 
     readonly property real _maxH: height - safeTop - (height > width ? 56 : 8)
     readonly property real _sheetH: fitContent
         ? Math.min(_maxH, contentHeight + grabZone.height + safeBottom)
         : _maxH
-    readonly property real _closedY: height
-    readonly property real _openY: height - _sheetH
 
-    visible: opened || panel.y < height - 1
+    visible: opened || _shown > 0
     enabled: opened
+
+    Behavior on _shown {
+        NumberAnimation {
+            duration: root.opened ? 420 : 240
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.opened ? root.theme.emphasized : root.theme.emphasizedExit
+        }
+    }
+
+    Behavior on _dragOffset {
+        enabled: !root._dragging
+        NumberAnimation {
+            duration: 240
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.theme.emphasizedExit
+        }
+    }
 
     function open() {
         _dragOffset = 0
@@ -47,11 +63,7 @@ Item {
         id: backdrop
         anchors.fill: parent
         color: root.theme.scrim
-        opacity: {
-            var span = Math.max(1, root._sheetH)
-            var vis = 1.0 - Math.max(0, Math.min(1, (panel.y - root._openY) / span))
-            return vis
-        }
+        opacity: Math.max(0, Math.min(1, root._shown - root._dragOffset / Math.max(1, root._sheetH)))
 
         MouseArea {
             anchors.fill: parent
@@ -65,18 +77,9 @@ Item {
         width: Math.min(parent.width - root.safeSide * 2, root.maxSheetWidth)
         height: root._sheetH + 40
         anchors.horizontalCenter: parent.horizontalCenter
-        y: (root.opened ? root._openY : root._closedY) + root._dragOffset
+        y: root.height - root._sheetH * root._shown + root._dragOffset
         radius: root.theme.cornerXl
         color: root.theme.containerLow
-
-        Behavior on y {
-            enabled: !root._dragging
-            NumberAnimation {
-                duration: root.opened ? 420 : 240
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.opened ? root.theme.emphasized : root.theme.emphasizedExit
-            }
-        }
 
         Item {
             id: grabZone

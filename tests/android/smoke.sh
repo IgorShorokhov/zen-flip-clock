@@ -20,15 +20,15 @@ turn() {
 }
 
 nav() {
-    if [ "$W" -lt "$H" ]; then tap $(( W * (2 * $1 + 1) / 10 )) $(( H - 60 )); else tap 40 $(( 8 + 34 * (2 * $1 + 1) )); fi
+    if [ "$W" -lt "$H" ]; then tap $(( W * (2 * $1 + 1) / 10 )) $(( H - 60 )); else tap $(( CUT + 40 )) $(( 8 + 34 * (2 * $1 + 1) )); fi
 }
 
 tab() {
-    if [ "$W" -lt "$H" ]; then tap $(( 16 + (W - 84) * (2 * $1 + 1) / 6 )) 28; else tap $(( 92 + 280 * (2 * $1 + 1) / 6 )) 32; fi
+    if [ "$W" -lt "$H" ]; then tap $(( 16 + (W - 84) * (2 * $1 + 1) / 6 )) $(( CUT + 28 )); else tap $(( CUT + 92 + 280 * (2 * $1 + 1) / 6 )) 32; fi
 }
 
 gear() {
-    if [ "$W" -lt "$H" ]; then tap $(( W - 36 )) 28; else tap 40 $(( H - 28 )); fi
+    if [ "$W" -lt "$H" ]; then tap $(( W - 36 )) $(( CUT + 28 )); else tap $(( CUT + 40 )) $(( H - 28 )); fi
 }
 
 screens() {
@@ -46,21 +46,21 @@ DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -n 1)
 read -r PX PY < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1 | tr x ' ')
 SHORT=$(( PX * 160 / DENSITY ))
 LONG=$(( PY * 160 / DENSITY ))
-say "screen ${SHORT}x${LONG} dp, density $DENSITY"
+CUT=$(adb shell dumpsys window displays | grep -oE 'insets=Rect\([0-9]+, [0-9]+' | head -n 1 | grep -oE '[0-9]+$')
+CUT=$(( ${CUT:-0} * 160 / DENSITY ))
+say "screen ${SHORT}x${LONG} dp, density $DENSITY, cutout $CUT dp"
 
 adb reverse tcp:8094 tcp:8094
 adb shell settings put secure immersive_mode_confirmations confirmed
 turn 0
-curl -fsSL -o apk/old.apk https://github.com/IgorShorokhov/zen-flip-clock/releases/download/v1.2.0/ZenFlip-arm64-v8a.apk
-adb install -r apk/old.apk && adb shell am start -W -n $ACTIVITY && shot 00-old 8
-adb uninstall $APP
 adb install -r apk/current.apk
 BEFORE=$(version)
 say "installed $BEFORE"
 adb logcat -c
 adb shell am start -W -n $ACTIVITY
-shot 01-clock 6
+shot 01-clock 8
 shot 02-clock-bare 5
+tap $(( W / 2 )) $(( H / 2 )); sleep 1
 
 screens 10-portrait
 nav 3; sleep 1; tab 1; sleep 1
@@ -79,6 +79,7 @@ back
 turn 1
 screens 30-landscape
 nav 1; shot 31-landscape-clock-bare 6
+tap $(( W / 2 )) $(( H / 2 )); sleep 1; nav 3
 turn 0
 
 say "pairing"
@@ -88,7 +89,7 @@ shot 40-pair-question 2
 tap $(( W - 90 )) $(( H - 76 ))
 shot 41-paired 2
 gear; shot 42-settings-paired 2
-tap 109 365; shot 43-wallpaper-theme 2
+tap 109 $(( CUT + 365 )); shot 43-wallpaper-theme 2
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
 for _ in 1 2 3 4 5; do adb shell input swipe $(( PX / 2 )) $(( PY * 8 / 10 )) $(( PX / 2 )) $(( PY * 3 / 10 )) 200; done
 shot 44-update-card
@@ -104,10 +105,12 @@ say "version before $BEFORE, after $AFTER"
 [ "$AFTER" = "9.9.9" ] || fail "the app did not update itself"
 
 adb shell am start -W -n $ACTIVITY
-shot 50-new-version 6
-adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall
-turn 1; shot 51-cutout-landscape 4
-turn 0; shot 52-cutout-portrait 3
+shot 50-new-version 8
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell am start -W -n $ACTIVITY
+shot 51-after-return 3
+turn 1; shot 52-after-return-landscape 2
+turn 0
 adb shell pidof $APP > /dev/null || fail "the app is not running"
 adb logcat -d > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|qrc:/.*(Error|not defined|Unable)|Fatal signal" "$OUT/logcat.txt" && fail "errors in the log"

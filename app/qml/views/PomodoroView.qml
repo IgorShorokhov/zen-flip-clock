@@ -98,7 +98,7 @@ Item {
             digits: true
             text: root.roundText
             color: root.theme.textOnSurfaceVariant
-            transform: Translate { x: 48 * (1 - root.shown) }
+            transform: Translate { x: 40 * (1 - root.shown) }
         }
     }
 

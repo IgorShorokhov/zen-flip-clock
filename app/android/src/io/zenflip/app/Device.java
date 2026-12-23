@@ -14,6 +14,7 @@ import android.provider.Settings;
 import android.view.DisplayCutout;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import java.io.File;
@@ -86,10 +87,30 @@ public final class Device {
     public static void useWholeScreen(Activity activity) {
         activity.runOnUiThread(() -> {
             Window window = activity.getWindow();
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            window.setAttributes(params);
+            window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+                if (focused) {
+                    fillScreen(window);
+                }
+            });
+            fillScreen(window);
         });
+    }
+
+    private static void fillScreen(Window window) {
+        boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+        WindowManager.LayoutParams params = window.getAttributes();
+        params.layoutInDisplayCutoutMode = modern
+            ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        window.setAttributes(params);
+        if (modern) {
+            window.setDecorFitsSystemWindows(false);
+            WindowInsetsController bars = window.getInsetsController();
+            if (bars != null) {
+                bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(WindowInsets.Type.systemBars());
+            }
+        }
     }
 
     public static int[] safeInsets(Activity activity) {

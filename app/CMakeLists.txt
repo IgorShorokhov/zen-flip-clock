@@ -51,6 +51,8 @@ endif()
 set(ZENFLIP_APP_SOURCES
     src/main.cpp
     src/AppController.h
+    src/IconProvider.h
+    src/IconProvider.cpp
     src/AppController.cpp
 )
 

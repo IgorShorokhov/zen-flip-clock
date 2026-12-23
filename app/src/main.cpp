@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "IconProvider.h"
 #include "core/Platform.h"
 
 #include <QCommandLineOption>
@@ -159,6 +160,7 @@ int main(int argc, char* argv[]) {
     QDesktopServices::setUrlHandler(QStringLiteral("zenflip"), &controller, "openLink");
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("icon"), new zenflip::IconProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
 
     const QUrl mainUrl(QStringLiteral("qrc:/qml/Main.qml"));
@@ -175,7 +177,6 @@ int main(int argc, char* argv[]) {
     }
 
 #ifdef Q_OS_ANDROID
-    zenflip::platform::useWholeScreen();
     if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
         window->showFullScreen();
         QObject::connect(window, &QWindow::widthChanged, &controller, &zenflip::AppController::watchSafeArea);
@@ -183,6 +184,7 @@ int main(int argc, char* argv[]) {
     }
     QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, &controller, &zenflip::AppController::watchSafeArea);
     QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, &controller, &zenflip::AppController::watchSafeArea);
+    zenflip::platform::useWholeScreen();
     controller.watchSafeArea();
 #endif
 

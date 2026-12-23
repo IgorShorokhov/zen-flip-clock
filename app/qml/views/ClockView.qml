@@ -101,7 +101,7 @@ Item {
             visible: root.batteryShown
             anchors.verticalCenter: parent ? parent.verticalCenter : undefined
             spacing: 4
-            transform: Translate { x: 48 * (1 - root.chrome) }
+            transform: Translate { x: 40 * (1 - root.chrome) }
 
             AmbientIcon {
                 anchors.verticalCenter: parent.verticalCenter
