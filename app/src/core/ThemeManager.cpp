@@ -71,7 +71,7 @@ QVariantMap ThemeManager::currentTheme() const {
         return m_themes.first().toMap();
     }
     return makeTheme(
-        QStringLiteral("amoled"), QStringLiteral("AMOLED"),
+        QStringLiteral("amoled"), QStringLiteral("Чёрная"),
         QStringLiteral("#000000"), QStringLiteral("#141414"), QStringLiteral("#0B0B0B"),
         QStringLiteral("#222222"), QStringLiteral("#F5F5F5"), QStringLiteral("#7A7A7A"),
         QStringLiteral("#FFFFFF"), QStringLiteral("#FF453A"));
@@ -88,6 +88,33 @@ bool ThemeManager::setTheme(const QString& id) {
     m_themeId = cleaned;
     emit themeChanged();
     return true;
+}
+
+void ThemeManager::setSystemPalette(const QVariantMap& roles) {
+    static const QString kId = QStringLiteral("wallpaper");
+    if (!roles.contains(QStringLiteral("primary")) || m_themes.isEmpty()) {
+        return;
+    }
+    QVariantMap theme = findTheme(QStringLiteral("amoled"));
+    if (theme.isEmpty()) {
+        return;
+    }
+    for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+        theme.insert(it.key(), it.value());
+    }
+    theme.insert(QStringLiteral("id"), kId);
+    theme.insert(QStringLiteral("name"), QStringLiteral("Из обоев"));
+    theme.insert(QStringLiteral("accent"), roles.value(QStringLiteral("primary")));
+    theme.insert(QStringLiteral("muted"), roles.value(QStringLiteral("onSurfaceVariant")));
+    const QVariantMap old = findTheme(kId);
+    if (old == theme) {
+        return;
+    }
+    if (!old.isEmpty()) {
+        m_themes.removeFirst();
+    }
+    m_themes.prepend(theme);
+    emit themeChanged();
 }
 
 bool ThemeManager::loadFromXmlFile(const QString& path) {
@@ -146,22 +173,22 @@ bool ThemeManager::loadFromXmlData(const QByteArray& xmlBytes) {
 void ThemeManager::loadFallbackThemes() {
     m_themes.clear();
     m_themes.append(makeTheme(
-        QStringLiteral("amoled"), QStringLiteral("AMOLED"),
+        QStringLiteral("amoled"), QStringLiteral("Чёрная"),
         QStringLiteral("#000000"), QStringLiteral("#141414"), QStringLiteral("#0B0B0B"),
         QStringLiteral("#222222"), QStringLiteral("#F5F5F5"), QStringLiteral("#7A7A7A"),
         QStringLiteral("#FFFFFF"), QStringLiteral("#FF453A")));
     m_themes.append(makeTheme(
-        QStringLiteral("carbon"), QStringLiteral("Carbon"),
+        QStringLiteral("carbon"), QStringLiteral("Графит"),
         QStringLiteral("#0F1012"), QStringLiteral("#1D1F24"), QStringLiteral("#16181C"),
         QStringLiteral("#2B2F36"), QStringLiteral("#EDEDED"), QStringLiteral("#8C929C"),
         QStringLiteral("#8AB4F8"), QStringLiteral("#FF5C5C")));
     m_themes.append(makeTheme(
-        QStringLiteral("amber"), QStringLiteral("Amber"),
+        QStringLiteral("amber"), QStringLiteral("Янтарь"),
         QStringLiteral("#090705"), QStringLiteral("#1A140E"), QStringLiteral("#110D09"),
         QStringLiteral("#2E2318"), QStringLiteral("#F6D2A2"), QStringLiteral("#8E7250"),
         QStringLiteral("#FFB057"), QStringLiteral("#FF6B4A")));
     m_themes.append(makeTheme(
-        QStringLiteral("ink"), QStringLiteral("Ink"),
+        QStringLiteral("ink"), QStringLiteral("Светлая"),
         QStringLiteral("#F4F2EE"), QStringLiteral("#FFFFFF"), QStringLiteral("#F6F4F0"),
         QStringLiteral("#DDD7CE"), QStringLiteral("#191816"), QStringLiteral("#767067"),
         QStringLiteral("#191816"), QStringLiteral("#D13B2E")));

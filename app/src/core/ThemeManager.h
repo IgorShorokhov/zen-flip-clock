@@ -15,6 +15,7 @@ public:
 
     QString themeId() const;
     bool setTheme(const QString& id);
+    void setSystemPalette(const QVariantMap& roles);
 
     QVariantList availableThemes() const;
     QVariantMap currentTheme() const;

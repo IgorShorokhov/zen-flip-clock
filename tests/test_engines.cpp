@@ -167,6 +167,29 @@ private slots:
         QCOMPARE(mgr.themeId(), QStringLiteral("custom"));
     }
 
+    void themeFromSystemPalette() {
+        ThemeManager mgr;
+        mgr.setSystemPalette({});
+        QCOMPARE(mgr.availableThemes().size(), 4);
+
+        QVariantMap roles{{"primary", "#AABBCC"}, {"onSurfaceVariant", "#CCCCCC"}};
+        mgr.setSystemPalette(roles);
+        QCOMPARE(mgr.availableThemes().size(), 5);
+        QCOMPARE(mgr.themeId(), QStringLiteral("amoled"));
+        QVERIFY(mgr.setTheme(QStringLiteral("wallpaper")));
+        QCOMPARE(mgr.currentTheme().value("primary").toString(), QStringLiteral("#AABBCC"));
+        QCOMPARE(mgr.currentTheme().value("bg").toString(), QStringLiteral("#000000"));
+
+        QSignalSpy changed(&mgr, &ThemeManager::themeChanged);
+        mgr.setSystemPalette(roles);
+        QCOMPARE(changed.count(), 0);
+        roles["primary"] = "#112233";
+        mgr.setSystemPalette(roles);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(mgr.availableThemes().size(), 5);
+        QCOMPARE(mgr.currentTheme().value("accent").toString(), QStringLiteral("#112233"));
+    }
+
     void xmlConfigRoundTripAndSecretIsolation() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

@@ -4,6 +4,7 @@
 #include "StageTimeline.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDate>
 #include <QFile>
 #include <QGuiApplication>
@@ -18,11 +19,13 @@ AppController::AppController(const QString& dataDir, QObject* parent)
     : QObject(parent)
     , m_config(dataDir)
     , m_planner(m_config.storageDir())
-    , m_sync(&m_planner) {
+    , m_sync(&m_planner)
+    , m_updater(QCoreApplication::applicationVersion()) {
     m_config.load();
     m_planner.load();
 
     const AppSettings& s = m_config.settings();
+    m_themes.setSystemPalette(platform::systemPalette());
     m_themes.setTheme(s.themeId);
     m_clock.setIs24Hour(s.is24Hour);
     m_clock.setOledShiftEnabled(s.oledShiftEnabled);
@@ -72,14 +75,31 @@ AppController::AppController(const QString& dataDir, QObject* parent)
     if (auto* gui = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         connect(gui, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
             m_sync.setActive(state == Qt::ApplicationActive || state == Qt::ApplicationInactive);
+            if (state == Qt::ApplicationActive) {
+                m_themes.setSystemPalette(platform::systemPalette());
+                m_updater.resume();
+                watchSafeArea();
+            }
         });
     }
+
+    m_safeAreaTimer.setInterval(60);
+    connect(&m_safeAreaTimer, &QTimer::timeout, this, [this]() {
+        refreshSafeArea();
+        if (--m_safeAreaChecks <= 0) {
+            m_safeAreaTimer.stop();
+        }
+    });
+    connect(&m_updater, &Updater::changed, this, &AppController::updateChanged);
+    connect(&m_updater, &Updater::found, this, &AppController::updateFound);
 
     m_clock.start();
     reloadStages();
     platform::keepScreenOn(s.keepScreenOn);
     if (paired()) {
         connectPlan();
+    } else {
+        m_updater.setServer(QString());
     }
 }
 
@@ -501,6 +521,7 @@ void AppController::unpair() {
     m_config.mutableSettings().accountName.clear();
     m_config.save();
     m_planner.unlinkPerson();
+    m_updater.setServer(QString());
     m_quotaRemaining = -1;
     m_quotaLimit = -1;
     m_chatError.clear();
@@ -511,8 +532,35 @@ void AppController::unpair() {
 
 void AppController::syncPlanNow() { m_sync.syncNow(); }
 
+QString AppController::appVersion() const { return m_updater.currentVersion(); }
+bool AppController::updateAvailable() const { return m_updater.available(); }
+QString AppController::updateVersion() const { return m_updater.release().version; }
+QString AppController::updateNotes() const { return m_updater.release().notes; }
+QString AppController::updateState() const { return m_updater.state(); }
+QString AppController::updateMessage() const { return m_updater.message(); }
+qreal AppController::updateProgress() const { return m_updater.progress(); }
+QVariantMap AppController::safeArea() const { return m_safeArea; }
+
+void AppController::checkUpdate() { m_updater.check(true); }
+void AppController::installUpdate() { m_updater.install(); }
+
+void AppController::watchSafeArea() {
+    m_safeAreaChecks = 12;
+    refreshSafeArea();
+    m_safeAreaTimer.start();
+}
+
+void AppController::refreshSafeArea() {
+    const QVariantMap next = platform::safeArea();
+    if (next != m_safeArea) {
+        m_safeArea = next;
+        emit safeAreaChanged();
+    }
+}
+
 void AppController::connectPlan() {
     m_sync.configure(m_config.settings().apiBaseUrl, m_config.apiKey(), currentTimeZoneId());
+    m_updater.setServer(m_config.settings().apiBaseUrl);
     m_api.testConnection(m_config.settings().apiBaseUrl, m_config.apiKey(), [this](const ApiHealthResult& res) {
         if (res.ok) {
             applyUsage(res.usage);
@@ -618,8 +666,8 @@ bool AppController::importXml(const QString& path) {
     return true;
 }
 
-void AppController::setScreenshotState(int viewIndex, bool settingsOpen, bool triggerFlip) {
-    emit screenshotStateChanged(viewIndex, settingsOpen);
+void AppController::setScreenshotState(int viewIndex, const QString& scene, bool triggerFlip) {
+    emit screenshotStateChanged(viewIndex, scene);
     if (triggerFlip) {
         emit forceFlipRequested();
     }

@@ -94,6 +94,7 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 class Settings:
     key_pepper: str
     db_path: Path
+    releases_dir: Path | None = None
     debug: bool = False
     trust_proxy_headers: bool = False
     trusted_proxies: tuple[str, ...] = ("127.0.0.1", "::1")
@@ -134,6 +135,7 @@ def load_settings() -> Settings:
     return Settings(
         key_pepper=pepper,
         db_path=db_path,
+        releases_dir=Path(os.environ["ZFC_RELEASES_DIR"]).expanduser() if os.environ.get("ZFC_RELEASES_DIR", "").strip() else None,
         debug=_env_bool("ZFC_DEBUG", False),
         trust_proxy_headers=_env_bool("ZFC_TRUST_PROXY_HEADERS", False),
         trusted_proxies=_env_list("ZFC_TRUSTED_PROXIES", ("127.0.0.1", "::1")),

@@ -1,15 +1,17 @@
 import QtQuick
-import QtQuick.Controls
 import "../components"
 
 Item {
     id: root
 
     required property var theme
+
+    property string current: "planner"
     property bool addCalOpen: false
     property bool confirmUnpair: false
-    property string selectedCalColor: "#8EA4FF"
+    property string selectedCalColor: calColors[0]
 
+    readonly property bool wide: width >= 680
     readonly property var calColors: ["#8EA4FF", "#7EC8B5", "#E5B567", "#D46A6A", "#B392D4", "#82C28F"]
     readonly property var pomoPresets: [
         { label: "25/5", work: 25, shortB: 5, longB: 15, rounds: 4 },
@@ -17,9 +19,37 @@ Item {
         { label: "15/3", work: 15, shortB: 3, longB: 10, rounds: 4 },
         { label: "30/5", work: 30, shortB: 5, longB: 15, rounds: 3 }
     ]
+    readonly property int activePreset: pomoPresets.findIndex(function(p) {
+        return p.work === app.pomodoroWorkMin && p.shortB === app.pomodoroShortBreakMin
+    })
+    readonly property var sections: [
+        { id: "planner", name: "Планировщик", icon: "spark", tone: root.theme.primary, note: app.paired ? (app.accountName || app.serverHost) : "Не подключён" },
+        { id: "theme", name: "Оформление", icon: "palette", tone: root.theme.categoryColor("rest"), note: (app.theme.name || "") },
+        { id: "clock", name: "Часы", icon: "clock", tone: root.theme.categoryColor("study"), note: app.is24Hour ? "24 часа" : "12 часов" },
+        { id: "sound", name: "Звук", icon: "sound_on", tone: root.theme.categoryColor("meeting"), note: app.flipSoundEnabled ? "Включён" : "Выключен" },
+        { id: "pomodoro", name: "Помодоро", icon: "pomodoro", tone: root.theme.categoryColor("sport"), note: app.pomodoroWorkMin + " мин фокуса" },
+        { id: "calendars", name: "Календари", icon: "calendar", tone: root.theme.categoryColor("routine"), note: (app.calendars || []).length > 0 ? "Подключено: " + app.calendars.length : "Нет" },
+        { id: "update", name: "Обновления", icon: "update", tone: root.theme.categoryColor("health"), note: app.updateAvailable ? "Есть версия " + app.updateVersion : "Версия " + app.appVersion }
+    ]
 
-    function showPlanner() {
-        scroll.contentY = 0
+    function show(section) {
+        if (section !== "")
+            current = section
+        Qt.callLater(function() {
+            if (root.wide || section === "") {
+                var place = root.sections.findIndex(function(s) { return s.id === root.current })
+                var rowEnd = 40 + (place + 1) * 70
+                menu.contentY = Math.max(0, Math.min(menu.contentHeight - menu.height, rowEnd - menu.height + 24))
+                scroll.contentY = 0
+                return
+            }
+            var blocks = { planner: plannerBox, theme: themeBox, clock: clockBox, sound: soundBox, pomodoro: pomodoroBox, calendars: calendarsBox, update: updateBox }
+            for (var name in blocks)
+                blocks[name].forceLayout()
+            col.forceLayout()
+            if (blocks[section])
+                scroll.contentY = Math.max(0, Math.min(scroll.contentHeight - scroll.height, blocks[section].y))
+        })
     }
 
     function pair() {
@@ -52,671 +82,540 @@ Item {
         }
     }
 
-    component SectionHeader: Row {
-        property string iconName: ""
-        property string titleText: ""
-        height: 36
-        spacing: 12
+    component Section: Column {
+        property string name: ""
+        property string title: ""
+        visible: !root.wide || root.current === name
+        width: parent ? parent.width : 0
+        spacing: 2
 
-        AmbientIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            name: iconName
-            size: 24
-            color: root.theme.accent
-        }
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: titleText
-            color: root.theme.text
-            font.family: root.theme.fontFamily
-            font.pixelSize: 20
-            font.weight: Font.DemiBold
+        AppText {
+            x: 4
+            height: 40
+            theme: root.theme
+            role: root.wide ? "titleLarge" : "titleSmall"
+            text: parent.title
+            color: root.wide ? root.theme.textOnSurface : root.theme.primary
         }
     }
 
-    component Panel: Rectangle {
-        width: parent.width
-        radius: 16
-        color: root.theme.cardBottom
-        border.color: root.theme.cardBorder
-        border.width: 1
+    component Note: AppText {
+        theme: root.theme
+        role: "bodyMedium"
+        width: parent ? parent.width - 8 : 0
+        x: 4
+        wrapMode: Text.Wrap
+        color: root.theme.textOnSurfaceVariant
     }
 
-    component BodyText: Text {
-        color: root.theme.text
-        font.family: root.theme.fontFamily
-        font.pixelSize: 17
+    component Gap: Item {
+        width: 1
+        height: 6
     }
 
-    component Switch: Rectangle {
-        property bool on: false
-        width: 54
-        height: 32
-        radius: 16
-        color: on ? root.theme.accent : root.theme.track
-
-        Behavior on color {
-            ColorAnimation { duration: 160 }
-        }
-
-        Rectangle {
-            y: 4
-            x: parent.on ? 26 : 4
-            width: 24
-            height: 24
-            radius: 12
-            color: parent.on ? root.theme.onAccent : root.theme.text
-
-            Behavior on x {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-            }
-        }
-    }
-
-    component ToggleRow: Panel {
-        id: toggleRow
-        property string labelText: ""
-        property bool checked: false
-        signal toggled()
-
-        height: 58
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: labelText
-        Accessible.checked: checked
-
-        BodyText {
-            anchors.left: parent.left
-            anchors.leftMargin: 18
-            anchors.verticalCenter: parent.verticalCenter
-            text: toggleRow.labelText
-        }
-
-        Switch {
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            on: toggleRow.checked
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: toggleRow.toggled()
-        }
-    }
-
-    component StepperRow: Panel {
-        id: stepperRow
-        property string labelText: ""
-        property int value: 25
-        signal stepped(int delta)
-
-        height: 60
-
-        BodyText {
-            anchors.left: parent.left
-            anchors.leftMargin: 18
-            anchors.verticalCenter: parent.verticalCenter
-            text: stepperRow.labelText
-        }
-
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 4
-            anchors.verticalCenter: parent.verticalCenter
-
-            IconButton {
-                icon: "chevron_left"
-                label: stepperRow.labelText + " -"
-                iconColor: root.theme.text
-                onClicked: stepperRow.stepped(-1)
-            }
-
-            BodyText {
-                width: 42
-                anchors.verticalCenter: parent.verticalCenter
-                horizontalAlignment: Text.AlignHCenter
-                text: String(stepperRow.value)
-                font.pixelSize: 20
-                font.weight: Font.Medium
-                font.features: ({ "tnum": 1 })
-            }
-
-            IconButton {
-                icon: "chevron_right"
-                label: stepperRow.labelText + " +"
-                iconColor: root.theme.text
-                onClicked: stepperRow.stepped(1)
-            }
-        }
-    }
-
-    component Field: TextField {
-        id: field
+    component Wide: AppButton {
+        theme: root.theme
+        width: parent ? parent.width : 0
         height: 56
-        leftPadding: 18
-        rightPadding: 18
-        placeholderTextColor: root.theme.muted
-        color: root.theme.text
-        font.family: root.theme.fontFamily
-        font.pixelSize: 17
-        background: Rectangle {
-            radius: 16
-            color: root.theme.cardTop
-            border.color: field.activeFocus ? root.theme.accent : root.theme.cardBorder
-            border.width: 1
-        }
-    }
-
-    component PillButton: IconButton {
-        implicitHeight: 54
-        fontFamily: root.theme.fontFamily
-        fill: root.theme.track
-        iconColor: root.theme.text
+        role: "titleMedium"
+        restRadius: 28
     }
 
     Flickable {
-        id: scroll
-        anchors.fill: parent
+        id: menu
+        visible: root.wide
+        x: 24
+        width: visible ? 264 : 0
+        height: parent.height
         contentWidth: width
-        contentHeight: col.implicitHeight + 32
+        contentHeight: menuCol.height + 24
         clip: true
-        boundsBehavior: Flickable.DragAndOvershootBounds
+
+        Column {
+            id: menuCol
+            width: parent.width
+            spacing: 2
+
+            AppText {
+                x: 4
+                height: 40
+                theme: root.theme
+                role: "titleLarge"
+                text: "Настройки"
+            }
+
+            Repeater {
+                model: root.sections.length
+
+                ListRow {
+                    required property int index
+                    readonly property var item: root.sections[index]
+                    theme: root.theme
+                    first: index === 0
+                    last: index === root.sections.length - 1
+                    icon: item.icon
+                    iconTint: item.tone
+                    title: item.name
+                    titleLines: 1
+                    note: item.note
+                    noteColor: item.id === "update" && app.updateAvailable ? root.theme.error : root.theme.textOnSurfaceVariant
+                    tappable: true
+                    selected: root.current === item.id
+                    onTapped: {
+                        root.current = item.id
+                        scroll.contentY = 0
+                    }
+                }
+            }
+        }
+    }
+
+    FormScroll {
+        id: scroll
+        x: root.wide ? menu.x + menu.width + 24 : 16
+        width: root.width - x - (root.wide ? 24 : 16)
+        height: parent.height
+        contentWidth: width
+        contentHeight: col.height + 32
+        clip: true
 
         Column {
             id: col
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            anchors.topMargin: 4
-            spacing: 26
+            width: parent.width
+            spacing: 16
 
-            Column {
-                width: parent.width
-                spacing: 10
+            Section {
+                id: plannerBox
+                name: "planner"
+                title: "Планировщик"
 
-                SectionHeader {
-                    iconName: "spark"
-                    titleText: "Planner"
-                }
-
-                Panel {
+                ListRow {
                     visible: app.paired
-                    height: accountCol.implicitHeight + 34
+                    theme: root.theme
+                    last: false
+                    icon: "spark"
+                    title: app.accountName !== "" ? app.accountName : app.serverHost
+                    note: {
+                        if (app.syncMessage !== "")
+                            return app.syncMessage
+                        return app.syncState === "syncing" ? "Обмен с сервером" : "План на сервере и на телефоне совпадает"
+                    }
+                    noteColor: app.syncState === "revoked" ? root.theme.error
+                        : (app.syncState === "offline" ? root.theme.warning : root.theme.textOnSurfaceVariant)
 
-                    Column {
-                        id: accountCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 17
-                        spacing: 8
-
-                        BodyText {
-                            width: parent.width
-                            text: app.accountName !== "" ? app.accountName : app.serverHost
-                            font.pixelSize: 20
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                        }
-
-                        Row {
-                            width: parent.width
-                            spacing: 10
-
-                            Rectangle {
-                                y: 7
-                                width: 11
-                                height: 11
-                                radius: 5.5
-                                color: {
-                                    if (app.syncState === "ok" || app.syncState === "syncing")
-                                        return root.theme.success
-                                    return app.syncState === "revoked" ? root.theme.danger : root.theme.warning
-                                }
-                            }
-
-                            BodyText {
-                                width: parent.width - 21
-                                wrapMode: Text.Wrap
-                                color: root.theme.muted
-                                text: {
-                                    if (app.syncMessage !== "")
-                                        return app.syncMessage
-                                    return app.syncState === "syncing" ? "Обмен с сервером" : "План на сервере и на телефоне совпадает"
-                                }
-                            }
-                        }
-
-                        Row {
-                            topPadding: 8
-                            spacing: 10
-
-                            PillButton {
-                                visible: app.syncState === "offline"
-                                implicitWidth: 150
-                                text: "Повторить"
-                                onClicked: app.syncPlanNow()
-                            }
-
-                            PillButton {
-                                implicitWidth: root.confirmUnpair ? 210 : 140
-                                text: root.confirmUnpair ? "Точно отвязать?" : "Отвязать"
-                                iconColor: root.theme.danger
-                                onClicked: {
-                                    root.confirmUnpair = !root.confirmUnpair
-                                    if (root.confirmUnpair)
-                                        unpairTimer.restart()
-                                    else
-                                        app.unpair()
-                                }
-                            }
-                        }
+                    AppButton {
+                        visible: app.syncState === "offline"
+                        theme: root.theme
+                        icon: "sync"
+                        label: "Повторить обмен"
+                        onClicked: app.syncPlanNow()
                     }
                 }
 
-                BodyText {
+                ListRow {
+                    visible: app.paired
+                    theme: root.theme
+                    first: false
+                    icon: "close"
+                    iconTint: root.theme.error
+                    title: root.confirmUnpair ? "Нажмите ещё раз, чтобы отвязать" : "Отвязать телефон"
+                    titleColor: root.theme.error
+                    note: "План останется на телефоне"
+                    tappable: true
+                    onTapped: {
+                        root.confirmUnpair = !root.confirmUnpair
+                        if (root.confirmUnpair)
+                            unpairTimer.restart()
+                        else
+                            app.unpair()
+                    }
+                }
+
+                Note {
                     visible: !app.paired
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    color: root.theme.muted
-                    lineHeight: 1.2
                     text: "Вставьте ссылку, которую вам прислали. План будет храниться и на телефоне, и на сервере."
                 }
 
-                Field {
+                Gap { visible: linkField.visible }
+
+                AppField {
                     id: linkField
                     visible: !app.paired || app.syncState === "revoked"
                     width: parent.width
-                    placeholderText: "https://…/link#…"
+                    theme: root.theme
+                    label: "Ссылка для подключения"
+                    failed: app.pairError !== ""
                     inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                     enabled: !app.pairing
                     onAccepted: root.pair()
                 }
 
-                BodyText {
+                Note {
                     visible: linkField.visible && app.pairError !== ""
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    color: root.theme.danger
+                    color: root.theme.error
                     text: app.pairError
                 }
 
-                PillButton {
+                Gap { visible: linkField.visible }
+
+                Wide {
                     visible: linkField.visible
-                    implicitWidth: parent.width
-                    implicitHeight: 58
+                    kind: "filled"
                     enabled: !app.pairing
-                    fill: root.theme.accent
-                    iconColor: root.theme.onAccent
-                    opacity: app.pairing ? 0.6 : 1.0
                     text: {
                         if (app.pairing)
                             return "Подключаю"
-                        return linkField.text.trim() === "" ? "Вставить ссылку из буфера" : "Подключить"
+                        return linkField.text.trim() === "" ? "Вставить из буфера" : "Подключить"
                     }
                     onClicked: root.pair()
                 }
             }
 
-            Column {
-                width: parent.width
-                spacing: 10
-
-                SectionHeader {
-                    iconName: "palette"
-                    titleText: "Theme"
-                }
+            Section {
+                id: themeBox
+                name: "theme"
+                title: "Оформление"
 
                 Grid {
+                    id: themeGrid
                     width: parent.width
-                    columns: col.width > 480 ? 4 : 2
-                    spacing: 10
+                    columns: width > 520 ? 3 : 2
+                    spacing: 8
 
                     Repeater {
                         model: app.availableThemes
 
                         Rectangle {
+                            id: swatch
                             required property var modelData
                             readonly property bool active: app.themeId === modelData.id
-                            width: Math.floor((col.width - 10 * (parent.columns - 1)) / parent.columns)
-                            height: 84
-                            radius: 18
-                            color: modelData.bg || "#000000"
-                            border.color: active ? (modelData.accent || root.theme.accent) : (modelData.cardBorder || "#23232A")
-                            border.width: active ? 2 : 1
+                            width: Math.floor((themeGrid.width - themeGrid.spacing * (themeGrid.columns - 1)) / themeGrid.columns)
+                            height: 88
+                            radius: active ? 28 : 20
+                            color: modelData.surfaceContainer || modelData.cardTop
+                            border.width: active ? 2 : 0
+                            border.color: modelData.primary || modelData.accent
+
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: modelData.name
+                            Accessible.checked: active
+
+                            Behavior on radius {
+                                NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: root.theme.spatialFast }
+                            }
 
                             Rectangle {
                                 id: sample
-                                anchors.left: parent.left
-                                anchors.leftMargin: 14
+                                x: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 50
-                                height: 54
-                                radius: 10
-                                color: modelData.cardTop || "#141418"
+                                width: 48
+                                height: 60
+                                radius: 12
+                                color: swatch.modelData.bg
 
                                 Text {
                                     anchors.centerIn: parent
+                                    anchors.verticalCenterOffset: -2
                                     text: "9"
-                                    color: modelData.text || "#EAEAE8"
+                                    color: swatch.modelData.text
                                     font.family: root.theme.digitFontFamily
-                                    font.pixelSize: 44
+                                    font.pixelSize: 48
                                     font.weight: Font.Light
-                                }
-
-                                Rectangle {
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    height: 1
-                                    color: modelData.bg || "#000000"
                                 }
                             }
 
-                            Text {
+                            Column {
                                 anchors.left: sample.right
-                                anchors.leftMargin: 14
+                                anchors.leftMargin: 12
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.name || modelData.id
-                                color: modelData.text || "#EAEAE8"
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 16
-                                font.weight: active ? Font.DemiBold : Font.Normal
-                                elide: Text.ElideRight
-                            }
+                                spacing: 6
 
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: app.setTheme(modelData.id)
-                            }
-                        }
-                    }
-                }
-            }
+                                AppText {
+                                    width: parent.width
+                                    theme: root.theme
+                                    role: "titleSmall"
+                                    text: swatch.modelData.name || swatch.modelData.id
+                                    color: swatch.modelData.onSurface || swatch.modelData.text
+                                    elide: Text.ElideRight
+                                }
 
-            Column {
-                width: parent.width
-                spacing: 10
+                                Row {
+                                    spacing: 4
 
-                SectionHeader {
-                    iconName: "clock"
-                    titleText: "Clock"
-                }
+                                    Repeater {
+                                        model: [swatch.modelData.primary, swatch.modelData.secondaryContainer, swatch.modelData.tertiaryContainer]
 
-                ToggleRow {
-                    labelText: "24h"
-                    checked: app.is24Hour
-                    onToggled: app.is24Hour = !app.is24Hour
-                }
-
-                ToggleRow {
-                    labelText: "Seconds"
-                    checked: app.showSeconds
-                    onToggled: app.showSeconds = !app.showSeconds
-                }
-
-                ToggleRow {
-                    labelText: "Date"
-                    checked: app.showDate
-                    onToggled: app.showDate = !app.showDate
-                }
-
-                ToggleRow {
-                    labelText: "Battery"
-                    checked: app.showBattery
-                    onToggled: app.showBattery = !app.showBattery
-                }
-
-                ToggleRow {
-                    labelText: "OLED Shift"
-                    checked: app.oledShiftEnabled
-                    onToggled: app.oledShiftEnabled = !app.oledShiftEnabled
-                }
-
-                ToggleRow {
-                    labelText: "Keep Awake"
-                    checked: app.keepScreenOn
-                    onToggled: app.keepScreenOn = !app.keepScreenOn
-                }
-
-                Panel {
-                    height: 62
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
-                        spacing: 12
-
-                        AmbientIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: "moon"
-                            size: 26
-                            color: root.theme.muted
-                        }
-
-                        Slider {
-                            id: dimSlider
-                            width: parent.width - 76
-                            anchors.verticalCenter: parent.verticalCenter
-                            from: 0.0
-                            to: 0.7
-                            value: 0.7 - app.ambientDim
-                            onMoved: app.ambientDim = Math.max(0.0, Math.min(0.7, 0.7 - value))
-
-                            background: Rectangle {
-                                x: dimSlider.leftPadding
-                                y: dimSlider.topPadding + dimSlider.availableHeight / 2 - height / 2
-                                implicitWidth: 160
-                                implicitHeight: 6
-                                width: dimSlider.availableWidth
-                                height: implicitHeight
-                                radius: 3
-                                color: root.theme.track
-
-                                Rectangle {
-                                    width: dimSlider.visualPosition * parent.width
-                                    height: parent.height
-                                    radius: 3
-                                    color: root.theme.accent
+                                        Rectangle {
+                                            required property var modelData
+                                            width: 14
+                                            height: 14
+                                            radius: 7
+                                            color: modelData || "transparent"
+                                        }
+                                    }
                                 }
                             }
 
-                            handle: Rectangle {
-                                x: dimSlider.leftPadding + dimSlider.visualPosition * (dimSlider.availableWidth - width)
-                                y: dimSlider.topPadding + dimSlider.availableHeight / 2 - height / 2
-                                width: 28
-                                height: 28
-                                radius: 14
-                                color: root.theme.text
-                                border.color: root.theme.accent
-                                border.width: 2
-                            }
-                        }
-
-                        AmbientIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: "sun"
-                            size: 26
-                            color: root.theme.muted
-                        }
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 10
-
-                SectionHeader {
-                    iconName: "sound_on"
-                    titleText: "Audio"
-                }
-
-                ToggleRow {
-                    labelText: "Flip Sound"
-                    checked: app.flipSoundEnabled
-                    onToggled: app.flipSoundEnabled = !app.flipSoundEnabled
-                }
-
-                ToggleRow {
-                    labelText: "Hour Chime"
-                    checked: app.chimeEnabled
-                    onToggled: app.chimeEnabled = !app.chimeEnabled
-                }
-
-                Row {
-                    spacing: 10
-
-                    PillButton {
-                        implicitWidth: 112
-                        icon: "play"
-                        text: "Flip"
-                        onClicked: app.playFlipSound()
-                    }
-
-                    PillButton {
-                        implicitWidth: 128
-                        icon: "bell"
-                        text: "Chime"
-                        onClicked: app.playChime()
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 10
-
-                SectionHeader {
-                    iconName: "pomodoro"
-                    titleText: "Pomodoro"
-                }
-
-                Row {
-                    width: parent.width
-                    spacing: 8
-
-                    Repeater {
-                        model: root.pomoPresets
-
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool active: app.pomodoroWorkMin === modelData.work
-                                && app.pomodoroShortBreakMin === modelData.shortB
-                            width: Math.floor((col.width - 24) / 4)
-                            height: 50
-                            radius: 25
-                            color: active ? root.theme.alpha(root.theme.accent, 0.22) : root.theme.cardBottom
-                            border.color: active ? root.theme.accent : root.theme.cardBorder
-                            border.width: 1
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                color: active ? root.theme.accent : root.theme.text
-                                font.family: root.theme.fontFamily
-                                font.pixelSize: 17
-                                font.weight: Font.DemiBold
-                            }
-
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: root.commitPomodoro(modelData.work, modelData.shortB, modelData.longB, modelData.rounds)
+                                onClicked: app.setTheme(swatch.modelData.id)
                             }
                         }
                     }
                 }
 
+                Gap {}
+
+                ListRow {
+                    theme: root.theme
+                    icon: app.ambientDim > 0.25 ? "moon" : "sun"
+                    iconTint: root.theme.categoryColor("meeting")
+                    title: ""
+                    note: ""
+                    Accessible.name: "Яркость"
+
+                    AppSlider {
+                        width: scroll.width - 84
+                        theme: root.theme
+                        from: 0.0
+                        to: 0.7
+                        value: 0.7 - app.ambientDim
+                        Accessible.name: "Яркость"
+                        onMoved: app.ambientDim = Math.max(0.0, Math.min(0.7, 0.7 - value))
+                    }
+                }
+            }
+
+            Section {
+                id: clockBox
+                name: "clock"
+                title: "Часы"
+
+                SwitchRow {
+                    theme: root.theme
+                    last: false
+                    icon: "clock"
+                    title: "24-часовой формат"
+                    checked: app.is24Hour
+                    onTapped: app.is24Hour = !app.is24Hour
+                }
+
+                SwitchRow {
+                    theme: root.theme
+                    first: false
+                    last: false
+                    icon: "stopwatch"
+                    title: "Секунды"
+                    checked: app.showSeconds
+                    onTapped: app.showSeconds = !app.showSeconds
+                }
+
+                SwitchRow {
+                    theme: root.theme
+                    first: false
+                    last: false
+                    icon: "calendar"
+                    title: "Дата"
+                    checked: app.showDate
+                    onTapped: app.showDate = !app.showDate
+                }
+
+                SwitchRow {
+                    theme: root.theme
+                    first: false
+                    icon: "battery"
+                    title: "Заряд батареи"
+                    checked: app.showBattery
+                    onTapped: app.showBattery = !app.showBattery
+                }
+
+                Gap {}
+
+                SwitchRow {
+                    theme: root.theme
+                    last: false
+                    icon: "sun"
+                    title: "Не гасить экран"
+                    checked: app.keepScreenOn
+                    onTapped: app.keepScreenOn = !app.keepScreenOn
+                }
+
+                SwitchRow {
+                    theme: root.theme
+                    first: false
+                    icon: "oled"
+                    title: "Защита от выгорания"
+                    note: "Раз в минуту сдвигает цифры на пару точек"
+                    checked: app.oledShiftEnabled
+                    onTapped: app.oledShiftEnabled = !app.oledShiftEnabled
+                }
+            }
+
+            Section {
+                id: soundBox
+                name: "sound"
+                title: "Звук"
+
+                SwitchRow {
+                    theme: root.theme
+                    last: false
+                    icon: "sound_on"
+                    title: "Перелистывание"
+                    note: "Щелчок каждую минуту"
+                    checked: app.flipSoundEnabled
+                    onTapped: {
+                        app.flipSoundEnabled = !app.flipSoundEnabled
+                        app.playFlipSound()
+                    }
+                }
+
+                SwitchRow {
+                    theme: root.theme
+                    first: false
+                    icon: "bell"
+                    title: "Бой часов"
+                    note: "В начале каждого часа"
+                    checked: app.chimeEnabled
+                    onTapped: {
+                        app.chimeEnabled = !app.chimeEnabled
+                        if (app.chimeEnabled)
+                            app.playChime()
+                    }
+                }
+            }
+
+            Section {
+                id: pomodoroBox
+                name: "pomodoro"
+                title: "Помодоро"
+
+                Segments {
+                    width: parent.width
+                    theme: root.theme
+                    segmentHeight: 48
+                    options: root.pomoPresets.map(function(p) { return p.label })
+                    currentIndex: root.activePreset
+                    onPicked: function(index) {
+                        var p = root.pomoPresets[index]
+                        root.commitPomodoro(p.work, p.shortB, p.longB, p.rounds)
+                    }
+                }
+
+                Gap {}
+
                 StepperRow {
-                    labelText: "Focus"
-                    value: app.pomodoroWorkMin
+                    theme: root.theme
+                    last: false
+                    title: "Фокус"
+                    value: app.pomodoroWorkMin + " мин"
                     onStepped: function(d) {
                         root.commitPomodoro(app.pomodoroWorkMin + d * 5, app.pomodoroShortBreakMin, app.pomodoroLongBreakMin, app.pomodoroRoundsTotal)
                     }
                 }
 
                 StepperRow {
-                    labelText: "Short Break"
-                    value: app.pomodoroShortBreakMin
+                    theme: root.theme
+                    first: false
+                    last: false
+                    title: "Короткий перерыв"
+                    value: app.pomodoroShortBreakMin + " мин"
                     onStepped: function(d) {
                         root.commitPomodoro(app.pomodoroWorkMin, app.pomodoroShortBreakMin + d, app.pomodoroLongBreakMin, app.pomodoroRoundsTotal)
                     }
                 }
 
                 StepperRow {
-                    labelText: "Long Break"
-                    value: app.pomodoroLongBreakMin
+                    theme: root.theme
+                    first: false
+                    last: false
+                    title: "Длинный перерыв"
+                    value: app.pomodoroLongBreakMin + " мин"
                     onStepped: function(d) {
                         root.commitPomodoro(app.pomodoroWorkMin, app.pomodoroShortBreakMin, app.pomodoroLongBreakMin + d * 5, app.pomodoroRoundsTotal)
                     }
                 }
 
                 StepperRow {
-                    labelText: "Rounds"
-                    value: app.pomodoroRoundsTotal
+                    theme: root.theme
+                    first: false
+                    title: "Подходов до длинного"
+                    value: String(app.pomodoroRoundsTotal)
                     onStepped: function(d) {
                         root.commitPomodoro(app.pomodoroWorkMin, app.pomodoroShortBreakMin, app.pomodoroLongBreakMin, app.pomodoroRoundsTotal + d)
                     }
                 }
             }
 
-            Column {
-                width: parent.width
-                spacing: 8
+            Section {
+                id: calendarsBox
+                name: "calendars"
+                title: "Календари"
 
-                Item {
-                    width: parent.width
-                    height: 52
+                Repeater {
+                    model: app.calendars
 
-                    SectionHeader {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        iconName: "calendar"
-                        titleText: "Calendars"
-                    }
+                    ListRow {
+                        id: calRow
+                        required property var modelData
+                        required property int index
+                        theme: root.theme
+                        first: index === 0
+                        last: false
+                        icon: "calendar"
+                        iconTint: Qt.color(modelData.color || String(root.theme.primary))
+                        title: modelData.name || "Календарь"
+                        note: modelData.lastError ? modelData.lastError : "Событий: " + (modelData.eventCount || 0)
+                        noteColor: modelData.lastError ? root.theme.error : root.theme.textOnSurfaceVariant
+                        tappable: true
+                        onTapped: app.toggleCalendar(modelData.id)
 
-                    Row {
-                        anchors.right: parent.right
-                        spacing: 4
-
-                        IconButton {
-                            visible: app.calendars && app.calendars.length > 0
-                            icon: "sync"
-                            label: "Sync calendars"
-                            iconColor: app.syncingCalendars ? root.theme.accent : root.theme.muted
-                            onClicked: app.syncCalendars()
+                        AppButton {
+                            theme: root.theme
+                            icon: "trash"
+                            iconSize: 20
+                            label: "Удалить календарь"
+                            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                            onClicked: app.removeCalendar(calRow.modelData.id)
                         }
 
-                        IconButton {
-                            icon: root.addCalOpen ? "close" : "plus"
-                            label: "Add calendar"
-                            iconColor: root.theme.text
-                            onClicked: root.addCalOpen = !root.addCalOpen
+                        AppSwitch {
+                            theme: root.theme
+                            on: calRow.modelData.enabled
+                            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                         }
                     }
+                }
+
+                ListRow {
+                    theme: root.theme
+                    first: !app.calendars || app.calendars.length === 0
+                    icon: root.addCalOpen ? "close" : "plus"
+                    title: root.addCalOpen ? "Не добавлять" : "Добавить календарь"
+                    note: root.addCalOpen ? "" : "По ссылке .ics"
+                    tappable: true
+                    onTapped: root.addCalOpen = !root.addCalOpen
                 }
 
                 Column {
                     visible: root.addCalOpen
                     width: parent.width
-                    spacing: 10
+                    topPadding: 8
+                    spacing: 8
 
-                    Field {
+                    AppField {
                         id: calNameInput
                         width: parent.width
-                        placeholderText: "Name"
+                        theme: root.theme
+                        label: "Название"
                     }
 
-                    Field {
+                    AppField {
                         id: calUrlInput
                         width: parent.width
-                        placeholderText: "https://…/calendar.ics"
+                        theme: root.theme
+                        label: "Ссылка на .ics"
                         inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                     }
 
@@ -725,35 +624,47 @@ Item {
                             model: root.calColors
 
                             Item {
+                                id: dot
                                 required property string modelData
+                                readonly property bool active: root.selectedCalColor === modelData
                                 width: 48
                                 height: 48
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: "Цвет календаря"
+                                Accessible.checked: active
 
                                 Rectangle {
                                     anchors.centerIn: parent
-                                    width: 34
-                                    height: 34
-                                    radius: 17
-                                    color: parent.modelData
-                                    border.color: root.selectedCalColor === parent.modelData ? root.theme.text : "transparent"
-                                    border.width: 3
+                                    width: 36
+                                    height: 36
+                                    radius: dot.active ? 12 : 18
+                                    color: dot.modelData
+
+                                    Behavior on radius {
+                                        NumberAnimation { duration: 200 }
+                                    }
+
+                                    AmbientIcon {
+                                        visible: dot.active
+                                        anchors.centerIn: parent
+                                        name: "check"
+                                        size: 20
+                                        color: root.theme.textOnTone
+                                    }
                                 }
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: root.selectedCalColor = parent.modelData
+                                    onClicked: root.selectedCalColor = dot.modelData
                                 }
                             }
                         }
                     }
 
-                    PillButton {
-                        readonly property bool ready: calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== ""
-                        implicitWidth: parent.width
-                        enabled: ready
-                        text: "Add calendar"
-                        fill: ready ? root.theme.accent : root.theme.cardBottom
-                        iconColor: ready ? root.theme.onAccent : root.theme.muted
+                    Wide {
+                        kind: "filled"
+                        enabled: calNameInput.text.trim() !== "" && calUrlInput.text.trim() !== ""
+                        text: "Добавить календарь"
                         onClicked: {
                             app.addCalendar(calNameInput.text.trim(), calUrlInput.text.trim(), root.selectedCalColor)
                             calNameInput.text = ""
@@ -762,88 +673,54 @@ Item {
                         }
                     }
                 }
-
-                Repeater {
-                    model: app.calendars
-
-                    Panel {
-                        id: calRow
-                        required property var modelData
-                        width: col.width
-                        height: Math.max(68, calText.implicitHeight + 24)
-                        border.color: modelData.lastError ? root.theme.alpha(root.theme.danger, 0.45) : root.theme.cardBorder
-
-                        Rectangle {
-                            id: calDot
-                            anchors.left: parent.left
-                            anchors.leftMargin: 18
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 14
-                            height: 14
-                            radius: 7
-                            color: calRow.modelData.color || root.theme.accent
-                            opacity: calRow.modelData.enabled ? 1.0 : 0.35
-                        }
-
-                        Column {
-                            id: calText
-                            anchors.left: calDot.right
-                            anchors.right: calActions.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 8
-                            spacing: 2
-
-                            BodyText {
-                                width: parent.width
-                                text: calRow.modelData.name || "Calendar"
-                                color: calRow.modelData.enabled ? root.theme.text : root.theme.muted
-                                font.pixelSize: 18
-                                elide: Text.ElideRight
-                            }
-
-                            BodyText {
-                                width: parent.width
-                                text: calRow.modelData.lastError ? calRow.modelData.lastError : ((calRow.modelData.eventCount || 0) + " events")
-                                color: calRow.modelData.lastError ? root.theme.danger : root.theme.muted
-                                font.pixelSize: 15
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        Row {
-                            id: calActions
-                            anchors.right: parent.right
-                            anchors.rightMargin: 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
-
-                            Switch {
-                                anchors.verticalCenter: parent.verticalCenter
-                                on: calRow.modelData.enabled
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -8
-                                    onClicked: app.toggleCalendar(calRow.modelData.id)
-                                }
-                            }
-
-                            IconButton {
-                                icon: "trash"
-                                label: "Delete"
-                                iconSize: 24
-                                iconColor: root.theme.muted
-                                onClicked: app.removeCalendar(calRow.modelData.id)
-                            }
-                        }
-                    }
-                }
             }
 
-            Item { width: 1; height: 14 }
+            Section {
+                id: updateBox
+                name: "update"
+                title: "Обновления"
+
+                ListRow {
+                    theme: root.theme
+                    icon: app.updateAvailable ? "download" : "update"
+                    iconTint: root.theme.categoryColor("health")
+                    title: app.updateAvailable ? "Версия " + app.updateVersion : "Версия " + app.appVersion
+                    note: app.updateMessage
+                    noteColor: app.updateState === "error" ? root.theme.error : root.theme.textOnSurfaceVariant
+                }
+
+                Note {
+                    visible: app.updateAvailable && app.updateNotes !== ""
+                    topPadding: 8
+                    text: app.updateNotes
+                }
+
+                Gap {}
+
+                WaveProgress {
+                    visible: app.updateState === "downloading"
+                    width: parent.width
+                    height: 24
+                    value: app.updateProgress
+                    tone: root.theme.primary
+                    rest: root.theme.track
+                }
+
+                Wide {
+                    kind: app.updateAvailable ? "filled" : "tonal"
+                    enabled: app.updateState !== "checking" && app.updateState !== "downloading" && app.updateState !== "installing"
+                    text: {
+                        if (app.updateState === "downloading")
+                            return "Скачиваю " + Math.round(app.updateProgress * 100) + "%"
+                        if (app.updateState === "installing")
+                            return "Устанавливаю"
+                        if (app.updateState === "checking")
+                            return "Проверяю"
+                        return app.updateAvailable ? "Скачать и установить" : "Проверить обновления"
+                    }
+                    onClicked: app.updateAvailable ? app.installUpdate() : app.checkUpdate()
+                }
+            }
         }
     }
 }

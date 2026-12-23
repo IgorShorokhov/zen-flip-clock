@@ -23,7 +23,7 @@ Item {
     readonly property real gap: Math.max(12, Math.round(Math.min(width, height) * 0.036))
     readonly property real _slotW: stacked ? width : (width - gap * (cardCount - 1)) / cardCount
     readonly property real _slotH: stacked ? (height - gap * (cardCount - 1)) / cardCount : height
-    readonly property real cardW: Math.floor(Math.min(_slotW, _slotH * 1.5))
+    readonly property real cardW: Math.floor(Math.min(_slotW, _slotH * 1.75))
     readonly property real cardH: Math.floor(Math.min(_slotH, _slotW * 1.3))
 
     function _before(value) {
