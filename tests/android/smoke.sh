@@ -58,8 +58,16 @@ DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -n 1)
 read -r PX PY < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1 | tr x ' ')
 SHORT=$(( PX * 160 / DENSITY ))
 LONG=$(( PY * 160 / DENSITY ))
-CUT=$( (adb shell dumpsys display; adb shell dumpsys window displays) | grep -oE 'DisplayCutout\{insets=Rect\([0-9]+, [0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -n 1)
+cutout() {
+    (adb shell dumpsys display; adb shell dumpsys window displays) | grep -oE 'DisplayCutout\{insets=Rect\([0-9]+, [0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -n 1
+}
+for _ in $(seq 10); do
+    CUT=$(cutout)
+    [ "${CUT:-0}" -gt 0 ] && break
+    sleep 2
+done
 CUT=$(( ${CUT:-0} * 160 / DENSITY ))
+[ "$CUT" -gt 0 ] || fail "no display cutout found, taps in landscape would miss"
 say "screen ${SHORT}x${LONG} dp, density $DENSITY, cutout $CUT dp"
 
 adb reverse tcp:8094 tcp:8094
