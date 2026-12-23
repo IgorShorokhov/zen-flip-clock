@@ -111,6 +111,8 @@ Block categories: `deep`, `study`, `meeting`, `sport`, `health`, `routine`, `res
 - `Main.qml`: pager with 7 pages (`Stopwatch`, `Clock`, `Pomodoro`, `Now`, `Day`, `Tasks`, `Chat`), navigation bar or rail, sheets, snackbar. Pages get `insetLeft/Top/Right/Bottom` and never look at the bars themselves.
 - `Theme.qml`: colour roles, type scale, corners, motion curves. Text roles are called `textOnSurface`, `textOnPrimary` and so on: QML reads names like `onSurface` as signal handlers and returns nothing for them.
 - `components/`: `AppText`, `AppButton`, `AppField`, `ListRow`, `Segments`, `SheetDrawer` and others; screens use only these, without own fonts or colours.
+- Icons: `AmbientIcon` asks for `image://icon/<name>/<AARRGGBB>`, `IconProvider` (`src/IconProvider.cpp`) paints the SVG in that colour. Shader effects are avoided, on Android they drew nothing.
+- Page gestures switch off while a sheet is open (`covered`), otherwise the page takes the finger from the sheet's list.
 
 ## Planner API Server Contract (HTTPS JSON, Bearer token)
 - `GET /v1/health` -> `{"ok": true, "default_model": "gemini-helium", "fallback_model": "claude-sonnet-5-5"}` (no auth, no internals)
