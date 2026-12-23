@@ -38,7 +38,7 @@ server/     Optional FastAPI + SQLite WAL server: pairing, plan sync, planner ch
 
 ## Build (Linux / macOS / Windows)
 
-Requirements: CMake 3.22+, Ninja or Make, C++20 compiler, Qt 6.5+ (`Core`, `Gui`, `Qml`, `Quick`, `Network`, `Svg`, optional `Multimedia`, `Test`).
+Requirements: CMake 3.22+, Ninja or Make, C++20 compiler, Qt 6.7+ (`Core`, `Gui`, `Qml`, `Quick`, `Network`, `Svg`, optional `Multimedia`, `Test`).
 
 ```bash
 cmake -S . -B build -G Ninja -DBUILD_TESTING=ON
@@ -58,6 +58,7 @@ Headless UI verification mode:
 GitHub Actions workflows in `.github/workflows/`:
 
 - `ci-linux.yml`: builds app, runs `ctest`, checks QML lint on every push/PR.
+- `test-android.yml`: runs the app in an Android emulator, takes screenshots in both orientations and checks that the app updates itself from a planner server.
 - `release-windows.yml`: builds Windows release, bundles Qt runtime with `windeployqt`, packages NSIS installer and portable ZIP.
 - `release-macos.yml`: builds macOS `.app`, bundles frameworks with `macdeployqt`, packages `.dmg`.
 - `release-android.yml`: builds Android `arm64-v8a` APK with Qt 6 for Android and signs it with the key from the repository secrets `ANDROID_KEYSTORE_BASE64` (PKCS12 store, alias `zenflip`) and `ANDROID_KEYSTORE_PASSWORD`. Without the secrets the APK gets a one-time key, so it cannot update an installed app.

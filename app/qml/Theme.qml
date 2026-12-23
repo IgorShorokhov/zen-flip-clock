@@ -43,6 +43,7 @@ QtObject {
     readonly property color inversePrimary: _color("inversePrimary", accent)
     readonly property color scrim: Qt.rgba(0, 0, 0, isDark ? 0.62 : 0.36)
     readonly property color track: secondaryContainer
+    readonly property color textOnTone: isDark ? "#14151A" : "#FFFFFF"
 
     readonly property color success: isDark ? "#8FD6A0" : "#2C6B3B"
     readonly property color warning: isDark ? "#F0BF6B" : "#80560A"

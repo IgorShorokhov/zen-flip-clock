@@ -146,7 +146,7 @@ Item {
         vertical: root.landscape
         running: app.pomodoroRunning
         accent: root.phaseColor
-        accentText: app.pomodoroPhase === "work" ? root.theme.textOnPrimary : (root.theme.isDark ? "#101418" : "#FFFFFF")
+        accentText: app.pomodoroPhase === "work" ? root.theme.textOnPrimary : root.theme.textOnTone
         thirdIcon: "skip_fill"
         thirdLabel: "Дальше"
         visible: root.shown > 0.01

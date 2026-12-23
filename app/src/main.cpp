@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "core/Platform.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>

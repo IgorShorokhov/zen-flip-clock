@@ -727,7 +727,7 @@ Item {
                                 restRadius: active ? 20 : root.theme.cornerS
                                 text: root.theme.categoryName(modelData)
                                 container: active ? tone : root.theme.tonal(tone)
-                                content: active ? (root.theme.isDark ? "#14151A" : "#FFFFFF") : root.theme.textOnSurface
+                                content: active ? root.theme.textOnTone : root.theme.textOnSurface
                                 onClicked: root.editCategory = modelData
                             }
                         }

@@ -646,7 +646,7 @@ Item {
                                         anchors.centerIn: parent
                                         name: "check"
                                         size: 20
-                                        color: "#14151A"
+                                        color: root.theme.textOnTone
                                     }
                                 }
 

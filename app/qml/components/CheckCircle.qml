@@ -39,7 +39,7 @@ Item {
             visible: root.checked
             name: "check"
             size: 18
-            color: root.theme.isDark ? "#14151A" : "#FFFFFF"
+            color: root.theme.textOnTone
         }
     }
 

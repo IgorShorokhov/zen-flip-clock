@@ -1,0 +1,118 @@
+name: Test on Android emulator
+
+on:
+  workflow_dispatch:
+    inputs:
+      api:
+        description: Android API level
+        default: '34'
+  push:
+    paths:
+      - '.github/workflows/test-android.yml'
+      - 'tests/android/**'
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK and NDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Install Qt 6 (host)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          cache-key-prefix: 'qt-host'
+
+      - name: Save host Qt path
+        run: echo "HOST_QT=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+
+      - name: Install Qt 6 (Android x86_64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: all_os
+          target: android
+          arch: android_x86_64
+          modules: 'qtmultimedia'
+          setup-python: false
+          cache: true
+          cache-key-prefix: 'qt-android-x86'
+
+      - name: Build the current version and a newer one
+        run: |
+          mkdir -p apk
+          keytool -genkeypair -keystore test.jks -storetype PKCS12 -storepass zenflip-test -alias zenflip \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=ZenFlip test"
+          build() {
+            "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DQT_HOST_PATH="$HOST_QT" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+              -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-28 -DBUILD_TESTING=OFF
+            cmake --build build-android --target apk --parallel
+            SRC=$(find build-android -path "*/outputs/apk/*" -name "*.apk" | head -n 1)
+            "$ANDROID_SDK_ROOT/build-tools/34.0.0/zipalign" -f -p 4 "$SRC" aligned.apk
+            "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" sign --ks test.jks --ks-pass pass:zenflip-test --out "apk/$1.apk" aligned.apk
+          }
+          build current
+          sed -i -E 's/(project\(ZenFlip VERSION )[0-9.]+/\19.9.9/' CMakeLists.txt
+          build next
+          ls -l apk
+
+      - name: Start a planner server with the newer version
+        working-directory: server
+        run: |
+          python3 -m venv ../.server-venv
+          ../.server-venv/bin/pip install -q -r requirements.txt
+          export ZFC_KEY_PEPPER=$(openssl rand -hex 32) ZFC_DB_PATH=$RUNNER_TEMP/planner/planner.db ZFC_AGENT_BACKEND=mock
+          mkdir -p "$RUNNER_TEMP/planner"
+          ../.server-venv/bin/python -m app.releases 9.9.9 --dir "$RUNNER_TEMP/planner/releases" --notes "Проверка обновления" android=../apk/next.apk
+          ../.server-venv/bin/python -m app.admin public-url https://planner.example.com
+          TOKEN=$(../.server-venv/bin/python -m app.admin link | head -n 1 | sed 's/.*#//')
+          echo "PAIR_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          nohup ../.server-venv/bin/uvicorn app.main:get_app --factory --host 127.0.0.1 --port 8094 --no-access-log > "$RUNNER_TEMP/server.log" 2>&1 &
+          sleep 3
+          curl -fsS http://127.0.0.1:8094/v1/app/latest
+
+      - name: Drive the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api || '34' }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tests/android/smoke.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: android-screens/
