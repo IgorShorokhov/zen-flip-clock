@@ -8,7 +8,11 @@ mkdir -p "$OUT"
 
 say() { echo "== $*"; }
 fail() { echo "::error::$*"; FAILED=1; }
-shot() { sleep "${2:-1.2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+shot() {
+    sleep "${2:-1.2}"
+    adb exec-out screencap -p > "$OUT/$1.png"
+    [ "$(stat -c %s "$OUT/$1.png")" -gt 30000 ] || fail "$1 is an empty screen"
+}
 version() { adb shell dumpsys package $APP | sed -n 's/.*versionName=//p' | head -n 1 | tr -d '\r'; }
 tap() { adb shell input tap $(( $1 * DENSITY / 160 )) $(( $2 * DENSITY / 160 )); }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1; }
@@ -54,14 +58,24 @@ DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -n 1)
 read -r PX PY < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1 | tr x ' ')
 SHORT=$(( PX * 160 / DENSITY ))
 LONG=$(( PY * 160 / DENSITY ))
-CUT=$( (adb shell dumpsys display; adb shell dumpsys window displays) | grep -oE 'DisplayCutout\{insets=Rect\([0-9]+, [0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -n 1)
+cutout() {
+    (adb shell dumpsys display; adb shell dumpsys window displays) | grep -oE 'DisplayCutout\{insets=Rect\([0-9]+, [0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -n 1
+}
+for _ in $(seq 10); do
+    CUT=$(cutout)
+    [ "${CUT:-0}" -gt 0 ] && break
+    sleep 2
+done
 CUT=$(( ${CUT:-0} * 160 / DENSITY ))
+[ "$CUT" -gt 0 ] || fail "no display cutout found, taps in landscape would miss"
 say "screen ${SHORT}x${LONG} dp, density $DENSITY, cutout $CUT dp"
 
 adb reverse tcp:8094 tcp:8094
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 turn 0
+timeout 60 adb shell am wait-for-broadcast-idle > /dev/null
+sleep 30
 adb install -r apk/current.apk
 BEFORE=$(version)
 say "installed $BEFORE"
@@ -125,6 +139,14 @@ turn 1; shot 52-after-return-landscape 2
 screens 30-landscape
 nav 1; shot 31-landscape-clock-bare 6
 tap $(( W / 2 )) $(( H / 2 )); sleep 1; nav 3
+nav 3; sleep 1
+for round in $(seq 12); do
+    tab 2; shot 60-round 0.8
+    nav 4; shot 60-round 0.8
+    gear; shot 60-round 1.5
+    back; front
+    nav 3; shot 60-round 0.8
+done
 turn 0; shot 53-portrait-again 1
 
 front
