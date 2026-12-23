@@ -74,6 +74,8 @@ adb reverse tcp:8094 tcp:8094
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 turn 0
+timeout 60 adb shell am wait-for-broadcast-idle > /dev/null
+sleep 30
 adb install -r apk/current.apk
 BEFORE=$(version)
 say "installed $BEFORE"
