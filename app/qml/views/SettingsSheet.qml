@@ -44,6 +44,9 @@ Item {
                 return
             }
             var blocks = { planner: plannerBox, theme: themeBox, clock: clockBox, sound: soundBox, pomodoro: pomodoroBox, calendars: calendarsBox, update: updateBox }
+            for (var name in blocks)
+                blocks[name].forceLayout()
+            col.forceLayout()
             if (blocks[section])
                 scroll.contentY = Math.max(0, Math.min(scroll.contentHeight - scroll.height, blocks[section].y))
         })
