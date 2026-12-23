@@ -14,7 +14,7 @@ tap() { adb shell input tap $(( $1 * DENSITY / 160 )) $(( $2 * DENSITY / 160 ));
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 
 turn() {
-    adb shell settings put system user_rotation "$1"
+    adb shell cmd window user-rotation lock "$1"
     if [ "$1" = 0 ]; then W=$SHORT; H=$LONG; else W=$LONG; H=$SHORT; fi
     sleep 3
 }
@@ -49,8 +49,11 @@ LONG=$(( PY * 160 / DENSITY ))
 say "screen ${SHORT}x${LONG} dp, density $DENSITY"
 
 adb reverse tcp:8094 tcp:8094
-adb shell settings put system accelerometer_rotation 0
+adb shell settings put secure immersive_mode_confirmations confirmed
 turn 0
+curl -fsSL -o apk/old.apk https://github.com/IgorShorokhov/zen-flip-clock/releases/download/v1.2.0/ZenFlip-arm64-v8a.apk
+adb install -r apk/old.apk && adb shell am start -W -n $ACTIVITY && shot 00-old 8
+adb uninstall $APP
 adb install -r apk/current.apk
 BEFORE=$(version)
 say "installed $BEFORE"

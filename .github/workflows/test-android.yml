@@ -6,6 +6,9 @@ on:
       api:
         description: Android API level
         default: '34'
+      gpu:
+        description: Emulator graphics mode
+        default: swangle_indirect
   push:
     paths:
       - '.github/workflows/test-android.yml'
@@ -108,7 +111,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swangle_indirect' }} -noaudio -no-boot-anim -camera-back none
           script: bash tests/android/smoke.sh
 
       - uses: actions/upload-artifact@v4
