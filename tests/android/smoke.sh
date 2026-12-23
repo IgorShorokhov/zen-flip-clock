@@ -12,6 +12,7 @@ shot() { sleep "${2:-1.2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 version() { adb shell dumpsys package $APP | sed -n 's/.*versionName=//p' | head -n 1 | tr -d '\r'; }
 tap() { adb shell input tap $(( $1 * DENSITY / 160 )) $(( $2 * DENSITY / 160 )); }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1; }
+front() { adb shell am start -W -n $ACTIVITY > /dev/null; sleep 1; }
 
 turn() {
     adb shell cmd window user-rotation lock "$1"
@@ -39,14 +40,14 @@ screens() {
     tab 2; shot "$1-tasks"
     nav 4; shot "$1-chat"
     gear; shot "$1-settings" 2
-    back
+    back; front
 }
 
 DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -n 1)
 read -r PX PY < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1 | tr x ' ')
 SHORT=$(( PX * 160 / DENSITY ))
 LONG=$(( PY * 160 / DENSITY ))
-CUT=$(adb shell dumpsys window displays | grep -oE 'insets=Rect\([0-9]+, [0-9]+' | head -n 1 | grep -oE '[0-9]+$')
+CUT=$( (adb shell dumpsys display; adb shell dumpsys window displays) | grep -oE 'DisplayCutout\{insets=Rect\([0-9]+, [0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -n 1)
 CUT=$(( ${CUT:-0} * 160 / DENSITY ))
 say "screen ${SHORT}x${LONG} dp, density $DENSITY, cutout $CUT dp"
 
@@ -71,13 +72,7 @@ tap $(( W / 2 )) $(( H - 405 ))
 shot 21-editor-keyboard 3
 adb shell input text "Test"
 shot 22-editor-typed
-back; back
-
-turn 1
-screens 30-landscape
-nav 1; shot 31-landscape-clock-bare 6
-tap $(( W / 2 )) $(( H / 2 )); sleep 1; nav 3
-turn 0
+back; back; front
 
 say "pairing"
 LINK=$(python3 -c 'import sys, urllib.parse; print("zenflip://pair?link=" + urllib.parse.quote("http://127.0.0.1:8094/link#" + sys.argv[1], safe=""))' "$PAIR_TOKEN")
@@ -88,9 +83,9 @@ shot 41-paired 2
 nav 4; sleep 1
 tap $(( W / 2 - 40 )) $(( H - 128 ))
 shot 42-chat-keyboard 3
-back
+back; front
 gear; shot 43-settings-new-version 2
-back; sleep 1
+back; front
 gear; sleep 1
 tap 109 $(( CUT + 365 )); shot 44-wallpaper-theme 2
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
@@ -113,7 +108,11 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am start -W -n $ACTIVITY
 shot 51-after-return 3
 turn 1; shot 52-after-return-landscape 2
-turn 0
+screens 30-landscape
+nav 1; shot 31-landscape-clock-bare 6
+tap $(( W / 2 )) $(( H / 2 )); sleep 1; nav 3
+turn 0; shot 53-portrait-again 1
+
 adb shell pidof $APP > /dev/null || fail "the app is not running"
 adb logcat -d > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|qrc:/.*(Error|not defined|Unable)|Fatal signal" "$OUT/logcat.txt" && fail "errors in the log"
